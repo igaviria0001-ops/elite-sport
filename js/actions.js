@@ -231,6 +231,7 @@ const ACT = {
     D.myTel = t; e.value = ''; B.setQuiet('tels/' + B.uid, { tel: t, t: Date.now() }); render(); toast('¡Gracias! Número guardado.', { ok: true });
   },
   mkcoach: (t, id) => coachSheet(id),
+  catcoach: (t, id) => catCoachSheet(id),
   remind: () => remindSheet(U.tab === 'pagos' ? U.month : thisMonth()),
   wa1: (t, id) => { const p = P(id); if (p) sendOne(p, U.month); },
   freemonth: () => {
@@ -399,6 +400,32 @@ function coachSheet(uidv) {
     } else if (b.dataset.k === 'del') {
       ask('¿Quitarle el rol de formador a ' + (u.name || 'esta persona') + '?', () => { B.del('coaches/' + uidv); log('Quitó formador: ' + (u.name || '')); s.close(); toast('Ya no es formador.', { ok: true }); }, { yes: 'Sí, quitar' });
     }
+  });
+}
+
+// Desde una categoría: qué formadores la llevan (un formador puede tener varias).
+function catCoachSheet(cid) {
+  if (!hostOnly()) return;
+  const c = C(cid); if (!c) return;
+  const ks = coachList();
+  const s = sheet(`<div class="name" style="font-size:19px">👟 Formador de ${esc(c.name)}</div>
+    ${ks.length ? `<div class="mute" style="margin:6px 0 10px">Marca quién lleva esta categoría. Un formador puede tener todas las categorías que quieras.</div>
+    <div class="ckl one">${ks.map(k => { const u = D.users[k.id] || k; return `<label class="ck"><input type="checkbox" value="${k.id}"${(k.cats || []).includes(cid) ? ' checked' : ''}>${uav(u, 'sm')}<span>${esc(u.name || 'Formador')}</span></label>`; }).join('')}</div>
+    <button class="btn" data-k="ok" style="margin-top:12px">Guardar</button>`
+    : `<div class="mute" style="margin:8px 0 12px">Todavía no hay formadores. Nómbralos en Personas: toca a la persona → «👟 Hacer formador».</div><button class="btn" data-k="go">Ir a Personas</button>`}`);
+  hydrate(s.body);
+  s.body.addEventListener('click', e => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    if (b.dataset.k === 'go') { s.close(); go('personas'); return; }
+    if (b.dataset.k !== 'ok') return;
+    const on = new Set(Array.from(s.body.querySelectorAll('.ck input:checked')).map(i => i.value)), ops = [], names = [];
+    coachList().forEach(k => {
+      const cs = (k.cats || []).filter(x => x !== cid), was = (k.cats || []).includes(cid);
+      if (on.has(k.id)) { cs.push(cid); names.push((D.users[k.id] || k).name || ''); }
+      if (was !== on.has(k.id)) ops.push(['update', 'coaches/' + k.id, { cats: cs }]);
+    });
+    if (ops.length) { B.batch(ops); log('Formador de ' + c.name + ': ' + (names.join(', ') || 'ninguno')); }
+    s.close(); toast(names.length ? 'Listo: ' + names.join(', ') + '.' : 'La categoría quedó sin formador.', { ok: true });
   });
 }
 

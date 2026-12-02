@@ -293,3 +293,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 @media (min-width:700px){main{padding-top:22px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .fmlink{opacity:.9;font-size:14px;color:var(--gold)}
+.num.sm{width:28px;height:28px;font-size:12px}
+.cat .cfm{display:block;margin-top:4px;color:#fff;opacity:.92;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cat .cfm.none{opacity:.6;font-weight:400}
+.fmw{display:flex;flex-wrap:wrap;gap:6px 12px;justify-content:flex-end}
+.card .fmw{justify-content:flex-start}
+.fmn{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.ckl.one{grid-template-columns:1fr}
+.ck .num.sm{margin-right:2px}

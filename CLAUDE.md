@@ -29,7 +29,8 @@ Los celulares se actualizan solos (revisan `version.json`) y, durante unos minut
 ## Formadores
 
 - No usan código: el anfitrión los nombra en Personas («👟 Hacer formador») y elige sus categorías. Quien se registra con «¿Eres formador? Regístrate aquí» queda con `users/{uid}.fm = true` (pendiente) y aparece en Personas → Nuevas.
-- `coaches/{uid}`: `{cats: [idCategoría…], name, t}`. Solo el anfitrión lo escribe; existir ahí = ser formador.
+- `coaches/{uid}`: `{cats: [idCategoría…], name, t}`. Solo el anfitrión lo escribe; existir ahí = ser formador. Un formador puede tener varias categorías y una categoría varios formadores.
+- Se asignan desde la persona (Personas → formador → categorías) o desde la categoría (Categorías → categoría → «👟 Formador · Asignar/Cambiar», `catCoachSheet`). Todos ven el formador en las tarjetas de Categorías, dentro de cada categoría y en la ficha del jugador («Tu formador»), con `coachesOf(cat)`.
 - Pueden: llamar a lista y programar/editar/borrar entrenos y partidos **solo de sus categorías** (las reglas lo comprueban con `cat` del documento, antes y después del cambio), agregar rivales y escribir en el registro (`log` con `u` = su uid).
 - No pueden: ver pagos ni celulares, ver Personas, sacar a nadie ni tocar categorías/jugadores. **Solo el anfitrión saca personas o jugadores.**
 - **No pagan cuota:** nunca ven Pagos, franja ni aviso de pago, ni quien pidió ser formador. Si una ficha del plantel está vinculada a un formador (`players.uid` en `coaches`), `paysFee()` la saca de deudas, de Pagos y de los recordatorios por WhatsApp.

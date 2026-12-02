@@ -53,6 +53,7 @@ export const staff = () => R.host || isCoach();
 // ¿Puede programar o llamar a lista en esta categoría? ('' = todas: solo el anfitrión)
 export const canEditCat = cat => R.host || (isCoach() && !!cat && coachCats().includes(cat));
 export const staffCats = () => (R.host ? cats() : cats().filter(c => coachCats().includes(c.id)));
+export const coachesOf = cat => (D.coachesOk && cat ? coachList().filter(k => (k.cats || []).includes(cat)).map(k => Object.assign({ name: k.name || 'Formador' }, D.users[k.id] || {}, { id: k.id })) : []);
 export const coachList = () => list(D.coaches, (a, b) => byName((D.users[a.id] || a).name, (D.users[b.id] || b).name));
 export const feeOf = catId => { const c = D.cats[catId]; return c && +c.fee > 0 ? +c.fee : 0; };
 export const paidOf = (pid, ym) => { const p = R.host ? D.pay[pid] : D.myPay; return (p && p.m && p.m[ym]) || null; };

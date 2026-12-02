@@ -1,6 +1,6 @@
 // Pantallas de Elite Independiente (HTML). Solo dibujan; las acciones están en actions.js.
 import * as B from './backend.js';
-import { D, U, R, cats, C, P, cname, players, myPlayer, userOf, photoOf, users, pendingUsers, feeOf, paidOf, nameMatch, isHostUser, playerOfUser, list, joinMonth, dueDay, isFree, telOf, remOf, debtOf, payReady, isLate, paysFee, isCoach, isCoachUser, coachCats, staff, canEditCat, staffCats, coachList } from './state.js';
+import { D, U, R, cats, C, P, cname, players, myPlayer, userOf, photoOf, users, pendingUsers, feeOf, paidOf, nameMatch, isHostUser, playerOfUser, list, joinMonth, dueDay, isFree, telOf, remOf, debtOf, payReady, isLate, paysFee, isCoach, isCoachUser, coachCats, coachesOf, staff, canEditCat, staffCats, coachList } from './state.js';
 import { esc, ymd, fmtWhen, dayNum, monthOnly, phoneShow, today, fmtDay, fmtShort, fmtTime, monthName, monthShort, addMonth, ago, stamp, money, slug, initials, firstName, byName, cap, thisMonth } from './util.js';
 import { OB } from './onboard.js';
 
@@ -139,10 +139,12 @@ function localBanner() {
   if (B.MODE !== 'local') return '';
   return `<div class="card note"><b>Modo local (sin servidor).</b> Los datos solo quedan en este aparato. Para que funcione en línea, conecta Firebase (ver la guía).${R.host ? '' : ' Código de prueba para anfitrión: <b>DEMO</b>.'}</div>`;
 }
+const fmNames = fs => fs.map(k => `<span class="fmn">${uav(k, 'sm')}${esc(k.name)}</span>`).join('');
 function ficha(mp) {
-  const ym = thisMonth(), pd = paidOf(mp.id, ym);
+  const ym = thisMonth(), pd = paidOf(mp.id, ym), fms = isCoach() ? [] : coachesOf(mp.cat);
   return `<div class="card ficha"><div class="row">${av(mp, 'xl')}<div class="grow"><small>Tu ficha</small><div class="big2">${esc(mp.name)}</div><div class="mute">${esc(cname(mp.cat) || 'Sin categoría')}${mp.num ? ' · #' + esc(mp.num) : ''}${mp.pos ? ' · ' + esc(mp.pos) : ''}</div></div></div>
-  <div class="frow"><span>Pago de ${esc(monthName(ym).split(' ')[0].toLowerCase())}</span><span class="tag" style="background:${pd ? 'var(--ok)' : 'var(--no)'}">${pd ? 'Al día ✓' : 'Pendiente'}</span></div></div>`;
+  ${fms.length ? `<div class="frow"><span>${fms.length === 1 ? 'Tu formador' : 'Tus formadores'}</span><span class="fmw">${fmNames(fms)}</span></div>` : ''}
+  ${paysFee(mp) ? `<div class="frow"><span>Pago de ${esc(monthName(ym).split(' ')[0].toLowerCase())}</span><span class="tag" style="background:${pd ? 'var(--ok)' : 'var(--no)'}">${pd ? 'Al día ✓' : 'Pendiente'}</span></div>` : ''}</div>`;
 }
 export function pendingPay(ym, cat) {
   return players().filter(p => paysFee(p) && (!cat || p.cat === cat) && (!joinMonth(p) || ym >= joinMonth(p)) && !paidOf(p.id, ym));
@@ -165,7 +167,8 @@ function trainMini(x) {
 function catGrid() {
   return '<div class="cats">' + cats().map(c => {
     const n = players(c.id).length, pend = R.host ? pendingUsers().filter(u => u.cat === c.id).length : 0;
-    return `<button class="cat" data-act="opencat" data-id="${c.id}"><b>${esc(c.name)}</b>${n} jugador${n === 1 ? '' : 'es'}${pend ? `<span class="badge">${pend} nuevo${pend === 1 ? '' : 's'}</span>` : ''}</button>`;
+    const fs = coachesOf(c.id), fl = fs.length ? `<small class="cfm">👟 ${esc(fs.map(k => firstName(k.name)).join(', '))}</small>` : R.host && D.coachesOk && coachList().length ? '<small class="cfm none">Sin formador</small>' : '';
+    return `<button class="cat" data-act="opencat" data-id="${c.id}"><b>${esc(c.name)}</b>${n} jugador${n === 1 ? '' : 'es'}${fl}${pend ? `<span class="badge">${pend} nuevo${pend === 1 ? '' : 's'}</span>` : ''}</button>`;
   }).join('') + '</div>';
 }
 export function vInicio() {
@@ -249,6 +252,8 @@ export function vCat(c) {
   sl.forEach((_, i) => { if (lu[i] && P(lu[i]) && P(lu[i]).cat === c.id) used[lu[i]] = 1; });
   let h = `<div class="row ctop"><button class="btn alt back" data-act="back">‹ Categorías</button><h2 class="grow">${esc(c.name)}</h2>${R.host ? `<button class="x" aria-label="Cambiar nombre" data-act="rencat" data-id="${c.id}">✎</button><button class="x" aria-label="Borrar categoría" data-act="delcat" data-id="${c.id}">×</button>` : ''}</div>`;
   if (R.host) h += `<div class="card"><div class="row"><div class="grow"><div class="name">Cuota mensual</div><div class="mute">Valor que paga cada jugador de ${esc(c.name)} al mes</div></div><input id="fee" data-keep class="fee" inputmode="numeric" placeholder="$ 0" value="${c.fee ? esc(money(c.fee)) : ''}" data-id="${c.id}"></div></div>`;
+  const fs = coachesOf(c.id);
+  if (D.coachesOk && (fs.length || R.host)) h += `<div class="card row"><div class="grow"><div class="name">👟 ${fs.length > 1 ? 'Formadores' : 'Formador'}</div>${fs.length ? `<div class="fmw" style="margin-top:6px">${fmNames(fs)}</div>` : '<div class="mute">Sin formador asignado</div>'}</div>${R.host ? `<button class="btn sm${fs.length ? ' alt' : ''}" style="width:auto" data-act="catcoach" data-id="${c.id}">${fs.length ? 'Cambiar' : 'Asignar'}</button>` : ''}</div>`;
   const ft = fmtOf(c);
   h += `<h2>Alineación</h2><div class="mute">${esc(ft)} · ${esc(c.form || '')}</div>`;
   if (R.host) h += `<div class="grid"><select id="ft" aria-label="Formato">${Object.keys(FT).map(o => `<option${o === ft ? ' selected' : ''}>${o}</option>`).join('')}</select><select id="fm" aria-label="Formación">${FT[ft].map(f => `<option${f === c.form ? ' selected' : ''}>${f}</option>`).join('')}</select></div>`;

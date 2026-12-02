@@ -57,6 +57,20 @@ try {
   ok(!nav.includes('pagos') && !nav.includes('personas'), 'no ve Pagos ni Personas (pestañas: ' + nav.join(', ') + ')');
   ok((await F.textContent('.ficha')).includes('Sub-13'), 'en Inicio ve «Tus categorías: Sub-13»');
 
+  // 2b. Todos ven quién es el formador de cada categoría
+  await tab(H, 'cats'); await wait(H, () => (document.querySelector('.cat .cfm') || {}).textContent?.includes('Carlos'));
+  ok((await H.textContent('.cat:has-text("Sub-15") .cfm')).includes('Sin formador'), 'en Categorías: Sub-13 dice «👟 Carlos» y Sub-15 «Sin formador»');
+  await H.screenshot({ path: '/tmp/elite-capturas-fm-cats.png' });
+  const J = await open('fj'); await reg(J, 'Mateo Pérez', 'face2.jpg', { cat: 'Sub-13' });
+  const juid = await J.evaluate(async () => (await import('./js/backend.js')).uid);
+  await H.evaluate(async u => { const B = await import('./js/backend.js'); await B.update('players/a1', { uid: u }); }, juid);
+  await J.bringToFront(); await wait(J, () => document.querySelector('.ficha') && document.querySelector('.ficha').textContent.includes('Tu formador') && document.querySelector('.ficha').textContent.includes('Carlos Rincón'));
+  ok(true, 'el jugador de Sub-13 ve en su ficha «Tu formador: Carlos Rincón»');
+  await J.evaluate(() => document.querySelectorAll('.veil').forEach(v => v.remove())); await J.evaluate(() => scrollTo(0, 0)); await J.locator('.ficha').screenshot({ path: '/tmp/elite-capturas-fm-ficha.png' });
+  await J.evaluate(() => document.querySelectorAll('.veil').forEach(v => v.remove()));
+  await tab(J, 'cats'); await J.click('.cat:has-text("Sub-13")'); await J.waitForSelector('.fmw');
+  ok((await J.textContent('#app')).includes('Carlos Rincón') && !(await J.$('[data-act=catcoach]')), 'y dentro de la categoría ve a su formador (sin poder cambiarlo)');
+
   // 3. Llama a lista solo de su categoría
   await tab(F, 'lista');
   const lopts = await F.$$eval('#lc option', os => os.map(o => o.textContent));
@@ -110,9 +124,11 @@ try {
   await tab(H, 'inicio');
   const rc = await H.$('.remc'); ok(!rc || !(await rc.textContent()).includes('2 pendientes'), 'la tarjeta de recordatorios no lo cuenta');
 
-  // 7. El anfitrión le agrega Sub-15 y luego le quita el rol
-  await tab(H, 'personas'); await H.click('.seg [data-id=fm]'); await H.click('.prow2:has-text("Carlos")');
-  await H.check('.sheet .ck:has-text("Sub-15") input'); await H.click('.sheet [data-k=ok]'); await H.waitForTimeout(300);
+  // 7. El anfitrión le asigna también Sub-15 desde la categoría y luego le quita el rol
+  await tab(H, 'cats'); await H.click('.cat:has-text("Sub-15")'); await H.click('[data-act=catcoach]'); await H.waitForSelector('.sheet .ck');
+  await H.check('.sheet .ck:has-text("Carlos") input'); await H.screenshot({ path: '/tmp/elite-capturas-fm-asignar.png' }); await H.click('.sheet [data-k=ok]'); await H.waitForTimeout(300);
+  await H.screenshot({ path: '/tmp/elite-capturas-fm-cat.png' });
+  ok((await H.textContent('#app')).includes('Carlos Rincón'), 'desde la categoría Sub-15: «Asignar» formador → Carlos (ahora lleva 2 categorías)');
   await tab(F, 'lista'); await wait(F, () => document.querySelectorAll('#lc option').length === 2);
   ok(true, 'al agregarle Sub-15, el formador ya la ve en Lista');
   await tab(H, 'personas'); await H.click('.seg [data-id=fm]'); await H.click('.prow2:has-text("Carlos")'); await H.click('.sheet [data-k=del]'); await H.click('.veil [data-y]');
@@ -120,6 +136,8 @@ try {
   ok(true, 'al quitarle el rol, vuelve a ser usuario normal al instante');
   await wait(F, () => !!document.querySelector('nav [data-tab=pagos]'));
   ok(true, 'como sigue en el plantel, ahora sí ve sus pagos (ya no es formador)');
+  await J.bringToFront(); await J.evaluate(() => document.querySelectorAll('.veil').forEach(v => v.remove())); await tab(J, 'inicio'); await wait(J, () => !document.querySelector('.ficha').textContent.includes('Tu formador'));
+  ok(true, 'el jugador deja de ver a Carlos como su formador');
   await F.evaluate(() => document.querySelectorAll('.veil').forEach(v => v.remove()));
   await tab(H, 'inicio');
   ok((await H.textContent('#app')).includes('Carlos Rincón'), 'el anfitrión ve en el Registro lo que hizo el formador');
