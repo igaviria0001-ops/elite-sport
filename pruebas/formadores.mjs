@@ -44,6 +44,7 @@ try {
   ok((await F.textContent('#app')).includes('¿Eres formador'), 'el registro ofrece «¿Eres formador (entrenador) del club?»');
   await reg(F, 'Carlos Rincón', 'face1.jpg', { fm: true });
   ok((await F.textContent('#app')).includes('Pediste ser formador'), 'mientras tanto le dice que su solicitud está pendiente');
+  ok(!(await F.$('nav [data-tab=pagos]')), 'quien pidió ser formador no ve Pagos ni cuotas');
 
   // 2. El anfitrión lo nombra formador de Sub-13
   await tab(H, 'personas'); await H.waitForSelector('.card:has-text("Carlos")');
@@ -98,6 +99,17 @@ try {
   ok(true, 'llama a lista a los formadores (Carlos presente)');
   ok((await tryWrite(F, 'att/x_Entrenamiento__fm', { date: 'x', kind: 'Entrenamiento', cat: '_fm', m: {} })) === 'permission-denied', 'el formador no puede marcar la asistencia de formadores');
 
+  // 6b. Los formadores no pagan, aunque el anfitrión los vincule a una ficha del plantel
+  const fuid = await F.evaluate(async () => (await import('./js/backend.js')).uid);
+  await H.evaluate(async u => { const B = await import('./js/backend.js'); await B.update('players/a2', { uid: u }); }, fuid);
+  await F.bringToFront(); await F.waitForTimeout(1500);
+  ok(!(await F.$('.paybar')) && !(await F.$('.veil')) && !(await F.$('nav [data-tab=pagos]')), 'el formador en el plantel no ve franja ni aviso de pago ni la pestaña Pagos');
+  await tab(H, 'pagos'); await H.waitForSelector('.paysum');
+  const pt = await H.textContent('#app');
+  ok(!pt.includes('Juan Díaz') && pt.includes('formador del plantel no aparece'), 'en Pagos del anfitrión no aparece para cobrar ni recordar (dice que los formadores no pagan)');
+  await tab(H, 'inicio');
+  const rc = await H.$('.remc'); ok(!rc || !(await rc.textContent()).includes('2 pendientes'), 'la tarjeta de recordatorios no lo cuenta');
+
   // 7. El anfitrión le agrega Sub-15 y luego le quita el rol
   await tab(H, 'personas'); await H.click('.seg [data-id=fm]'); await H.click('.prow2:has-text("Carlos")');
   await H.check('.sheet .ck:has-text("Sub-15") input'); await H.click('.sheet [data-k=ok]'); await H.waitForTimeout(300);
@@ -106,6 +118,9 @@ try {
   await tab(H, 'personas'); await H.click('.seg [data-id=fm]'); await H.click('.prow2:has-text("Carlos")'); await H.click('.sheet [data-k=del]'); await H.click('.veil [data-y]');
   await F.bringToFront(); await wait(F, () => !document.querySelector('#role').textContent.includes('FORMADOR'));
   ok(true, 'al quitarle el rol, vuelve a ser usuario normal al instante');
+  await wait(F, () => !!document.querySelector('nav [data-tab=pagos]'));
+  ok(true, 'como sigue en el plantel, ahora sí ve sus pagos (ya no es formador)');
+  await F.evaluate(() => document.querySelectorAll('.veil').forEach(v => v.remove()));
   await tab(H, 'inicio');
   ok((await H.textContent('#app')).includes('Carlos Rincón'), 'el anfitrión ve en el Registro lo que hizo el formador');
 } catch (e) { console.error('✗', e.message); process.exitCode = 1; }

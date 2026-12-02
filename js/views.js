@@ -1,6 +1,6 @@
 // Pantallas de Elite Independiente (HTML). Solo dibujan; las acciones están en actions.js.
 import * as B from './backend.js';
-import { D, U, R, cats, C, P, cname, players, myPlayer, userOf, photoOf, users, pendingUsers, feeOf, paidOf, nameMatch, isHostUser, playerOfUser, list, joinMonth, dueDay, isFree, telOf, remOf, debtOf, payReady, isLate, isCoach, isCoachUser, coachCats, staff, canEditCat, staffCats, coachList } from './state.js';
+import { D, U, R, cats, C, P, cname, players, myPlayer, userOf, photoOf, users, pendingUsers, feeOf, paidOf, nameMatch, isHostUser, playerOfUser, list, joinMonth, dueDay, isFree, telOf, remOf, debtOf, payReady, isLate, paysFee, isCoach, isCoachUser, coachCats, staff, canEditCat, staffCats, coachList } from './state.js';
 import { esc, ymd, fmtWhen, dayNum, monthOnly, phoneShow, today, fmtDay, fmtShort, fmtTime, monthName, monthShort, addMonth, ago, stamp, money, slug, initials, firstName, byName, cap, thisMonth } from './util.js';
 import { OB } from './onboard.js';
 
@@ -90,7 +90,8 @@ export function headerMe() {
   return `<button class="me" data-act="profile" aria-label="Mi perfil">${uav(R.profile)}</button>`;
 }
 // Un formador que no es jugador no tiene pagos: no ve esa pestaña.
-export const showPagos = () => R.host || !isCoach() || !!myPlayer();
+// Los formadores (y quien pidió serlo) no pagan: no ven Pagos ni recordatorios.
+export const showPagos = () => R.host || (!isCoach() && !(R.profile && R.profile.fm && !myPlayer()));
 export function navHtml() {
   const tabs = [['inicio', 'Inicio'], ['cats', 'Categorías'], ['partidos', 'Partidos'], ['entreno', 'Entreno'], ['lista', staff() ? 'Lista' : 'Asistencia']];
   if (showPagos()) tabs.push(['pagos', 'Pagos']);
@@ -144,7 +145,7 @@ function ficha(mp) {
   <div class="frow"><span>Pago de ${esc(monthName(ym).split(' ')[0].toLowerCase())}</span><span class="tag" style="background:${pd ? 'var(--ok)' : 'var(--no)'}">${pd ? 'Al día ✓' : 'Pendiente'}</span></div></div>`;
 }
 export function pendingPay(ym, cat) {
-  return players().filter(p => (!cat || p.cat === cat) && (!joinMonth(p) || ym >= joinMonth(p)) && !paidOf(p.id, ym));
+  return players().filter(p => paysFee(p) && (!cat || p.cat === cat) && (!joinMonth(p) || ym >= joinMonth(p)) && !paidOf(p.id, ym));
 }
 function remindCard() {
   if (!R.host || !payReady()) return '';
@@ -397,7 +398,8 @@ export function vPagos() {
   if (!cats().length) return empty('Primero crea una categoría y agrega jugadores.', '<button class="btn" data-go="cats">Ir a Categorías</button>');
   const ym = U.month;
   const free = isFree(ym);
-  let ps = players().filter(p => (!U.pcat || p.cat === U.pcat) && (paidOf(p.id, ym) || !joinMonth(p) || ym >= joinMonth(p))).sort((a, b) => byName(cname(a.cat), cname(b.cat)) || byName(a.name, b.name));
+  const fmx = players().filter(p => !paysFee(p) && (!U.pcat || p.cat === U.pcat)).length; // formadores: no pagan
+  let ps = players().filter(p => paysFee(p) && (!U.pcat || p.cat === U.pcat) && (paidOf(p.id, ym) || !joinMonth(p) || ym >= joinMonth(p))).sort((a, b) => byName(cname(a.cat), cname(b.cat)) || byName(a.name, b.name));
   const paid = ps.filter(p => paidOf(p.id, ym)), n = paid.length, tot = ps.length;
   const got = paid.reduce((s, p) => s + feeOf(p.cat), 0), due = ps.filter(p => !paidOf(p.id, ym)).reduce((s, p) => s + feeOf(p.cat), 0);
   let h = `<div class="monthbar"><button data-act="mprev" aria-label="Mes anterior">‹</button><div class="mlabel">${esc(monthName(ym))}</div><button data-act="mnext" aria-label="Mes siguiente">›</button></div>`;
@@ -413,6 +415,7 @@ export function vPagos() {
     const pd = paidOf(p.id, ym);
     h += `<div class="card payr${pd ? ' paid' : ''}"><button class="row grow pinfo" data-act="payhist" data-id="${p.id}">${av(p)}<div class="grow"><div class="name">${esc(p.name)}</div><div class="mute">${esc(cname(p.cat))}${feeOf(p.cat) ? ' · ' + money(feeOf(p.cat)) : ''}${pd ? ` · pagó ${esc(fmtShort(ymd(new Date(pd.t))))}${pd.by ? ' · ' + esc(firstName(pd.by)) : ''}` : ''}</div></div></button>${!pd && !free ? `<button class="wab${remOf(p.id, ym) ? ' sent' : ''}" data-act="wa1" data-id="${p.id}" aria-label="Recordar por WhatsApp" title="${remOf(p.id, ym) ? 'Recordado ' + esc(fmtShort(ymd(new Date(remOf(p.id, ym))))) : 'Recordar por WhatsApp'}">📲</button>` : ''}<button class="ptog${pd ? ' on' : ''}" data-act="pay" data-id="${p.id}" aria-pressed="${pd ? 'true' : 'false'}">${pd ? '✓ Pagó' : 'Pendiente'}</button></div>`;
   });
+  if (fmx) h += `<div class="mute small center" style="margin:4px 0 8px">👟 ${fmx === 1 ? '1 formador del plantel no aparece' : fmx + ' formadores del plantel no aparecen'}: los formadores no pagan.</div>`;
   h += `<button class="btn wa" data-act="remind" style="margin-top:6px">📲 Recordar pagos por WhatsApp</button>`;
   if (!free) h += `<div class="foot" style="margin-top:14px"><button class="lnk" data-act="freemonth">${esc(cap(monthOnly(ym)))} no se cobra (vacaciones, etc.)</button></div>`;
   return h;

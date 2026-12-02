@@ -70,8 +70,10 @@ export function telInfo(pid) {
 }
 export const telOf = pid => telInfo(pid).tel;
 export const remOf = (pid, ym) => (((D.pay[pid] || {}).rem) || {})[ym] || 0;
+// Los formadores no pagan cuota, aunque estén vinculados a una ficha del plantel.
+export const paysFee = p => !!p && !(p.uid && D.coaches[p.uid]);
 export function debtOf(p) { // meses que debe, desde que entró al club
-  if (!p) return [];
+  if (!paysFee(p)) return [];
   const now = thisMonth(), out = [];
   let ym = joinMonth(p) || now, guard = 0;
   while (ym <= now && guard++ < 24) { if (!isFree(ym) && !paidOf(p.id, ym)) out.push(ym); ym = addMonth(ym, 1); }
