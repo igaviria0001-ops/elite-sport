@@ -1,7 +1,7 @@
 // Acciones: lo que pasa al tocar o cambiar algo. Todo se escribe en el servidor
 // (Firestore) y la pantalla se actualiza sola cuando llega el cambio.
 import * as B from './backend.js';
-import { D, U, R, cats, C, P, cname, players, playersByName, myName, userOf, photoOf, pendingUsers, feeOf, paidOf, attId, syncSubs, stopHost, playerOfUser, list, eraseOps, dueDay, isFree, telOf, remOf } from './state.js';
+import { D, U, R, cats, C, P, cname, players, playersByName, myName, userOf, photoOf, pendingUsers, feeOf, paidOf, attId, syncSubs, stopHost, playerOfUser, list, eraseOps, dueDay, isFree, telOf, remOf, isCoach, coachCats, staff, canEditCat, staffCats, coachList } from './state.js';
 import { FT, POS, TYPES, slots, OBM, yearGrid, getDefer, isApp, av, uav, pendingPay } from './views.js';
 import { OB, choosePhoto, obInput, obSave, hostModal, profileSheet } from './onboard.js';
 import { LS, esc, rid, today, thisMonth, addMonth, monthName, monthOnly, cap, money, fmtShort, phoneNorm, phoneShow, waLink, slug, cleanName, nameProblem, shrink, pickFiles, toast, ask, sheet, viewImg, vibrate, byName, norm, ymd, parseDay } from './util.js';
@@ -14,11 +14,13 @@ const val = id => { const e = document.getElementById(id); return e ? e.value.tr
 const clear = (...ids) => ids.forEach(id => { const e = document.getElementById(id); if (e) e.value = e.tagName === 'SELECT' ? (e.options[0] ? e.options[0].value : '') : ''; });
 function log(x) { B.set('log/' + rid(), { t: Date.now(), w: myName(), u: B.uid, x }, false); }
 const hostOnly = () => { if (!R.host) { toast('Solo un anfitrión puede hacer cambios.'); return false; } return true; };
+// Anfitrión: cualquier categoría. Formador: solo las suyas (y nunca «Todas»).
+const catOk = (...cs) => { if (cs.every(canEditCat)) return true; toast(isCoach() ? 'Solo puedes cambiar lo de tus categorías.' : 'Solo un anfitrión o un formador puede hacer eso.'); return false; };
 
 function go(tab) {
   U.tab = tab; U.cat = null; U.slot = null; U.editMatch = null; U.editTrain = null; OBM.crest = '';
   LS.set('tab', tab);
-  if (tab === 'lista' && !U.lcat) { const c = cats()[0]; U.lcat = c ? c.id : ''; }
+  if (tab === 'lista' && !U.lcat) { const c = (staff() ? staffCats() : cats())[0]; U.lcat = c ? c.id : ''; }
   syncSubs(); render(); scrollTo(0, 0);
   const b = document.querySelector(`#nav [data-tab="${tab}"]`); b && b.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
@@ -45,6 +47,7 @@ const ACT = {
   profile: () => profileSheet(render),
   'ob-photo': async () => { const u = await choosePhoto(); if (u) { OB.photo = u; render(); } },
   'ob-save': () => obSave(render),
+  'ob-fm': () => { OB.fm = !OB.fm; render(); },
   install: () => {
     const d = getDefer();
     if (d) { d.prompt(); d.userChoice && d.userChoice.then(() => render()); return; }
@@ -126,6 +129,7 @@ const ACT = {
   fcat: (t, id) => { U.fcat = id; LS.set('fcat', id); render(); },
   mcrest: () => { pickFiles({ accept: 'image/*' }).then(async fs => { if (!fs[0]) return; try { OBM.crest = await shrink(fs[0], 200, 0.86); render(); } catch (e) { toast('No se pudo abrir esa imagen.'); } }); },
   crest: (t) => {
+    if (!staff()) return;
     const name = t.dataset.name;
     pickFiles({ accept: 'image/*' }).then(async fs => {
       if (!fs[0]) return;
@@ -134,7 +138,8 @@ const ACT = {
     });
   },
   savematch: () => {
-    if (!hostOnly()) return;
+    const prev = U.editMatch && D.matches[U.editMatch];
+    if (!catOk(val('mc'), ...(prev ? [prev.cat] : []))) return;
     const rival = val('mr');
     if (!rival) { document.getElementById('mr').focus(); toast('Escribe el nombre del rival.'); return; }
     const date = val('md') || today();
@@ -146,11 +151,12 @@ const ACT = {
   },
   editmatch: (t, id) => { U.editMatch = id; OBM.crest = ''; ['mr', 'mp', 'md', 'mt', 'mc', 'mk'].forEach(k => { const e = document.getElementById(k); if (e) e.removeAttribute('id'); }); render(); scrollTo({ top: 0, behavior: 'smooth' }); },
   canceledit: () => { U.editMatch = null; U.editTrain = null; OBM.crest = ''; ['mr', 'mp', 'md', 'mt', 'mc', 'mk', 'td', 'tt', 'tp', 'tc', 'ty', 'tk', 'tn'].forEach(k => { const e = document.getElementById(k); if (e) e.removeAttribute('id'); }); render(); },
-  delmatch: (t, id) => { const m = D.matches[id]; ask('¿Borrar el partido vs ' + (m ? m.rival : '') + '?', () => { B.del('matches/' + id); log('Partido borrado: vs ' + (m ? m.rival : '')); if (U.editMatch === id) U.editMatch = null; }); },
+  delmatch: (t, id) => { const m = D.matches[id]; if (!m || !catOk(m.cat)) return; ask('¿Borrar el partido vs ' + (m ? m.rival : '') + '?', () => { B.del('matches/' + id); log('Partido borrado: vs ' + (m ? m.rival : '')); if (U.editMatch === id) U.editMatch = null; }); },
 
   // Entrenamientos
   savetrain: () => {
-    if (!hostOnly()) return;
+    const prev = U.editTrain && D.train[U.editTrain];
+    if (!catOk(val('tc'), ...(prev ? [prev.cat] : []))) return;
     const x = { date: val('td') || today(), time: val('tt'), place: val('tp'), cat: val('tc'), type: val('ty') || 'Técnico', kit: val('tk'), note: val('tn') };
     if (U.editTrain && D.train[U.editTrain]) { B.update('train/' + U.editTrain, x); log('Entrenamiento editado (' + x.date + ')'); toast('Entrenamiento actualizado.', { ok: true }); }
     else {
@@ -164,6 +170,7 @@ const ACT = {
   edittrain: (t, id) => { U.editTrain = id; ['td', 'tt', 'tp', 'tc', 'ty', 'tk', 'tn'].forEach(k => { const e = document.getElementById(k); if (e) e.removeAttribute('id'); }); render(); scrollTo({ top: 0, behavior: 'smooth' }); },
   deltrain: (t, id) => {
     const x = D.train[id];
+    if (!x || !catOk(x.cat)) return;
     ask('¿Borrar este entrenamiento?', () => {
       B.del('train/' + id); (x && x.photos || []).forEach(p => { B.dropImage(p.th); B.dropImage(p.full); });
       log('Entrenamiento borrado (' + (x ? x.date : '') + ')');
@@ -171,6 +178,7 @@ const ACT = {
   },
   morepast: () => { U.pastN += 10; render(); },
   trainphotos: (t, id) => {
+    const x = D.train[id]; if (!x || !catOk(x.cat)) return;
     pickFiles({ accept: 'image/*', multiple: true }).then(async fs => {
       if (!fs.length) return;
       const k = Math.min(fs.length, 12);
@@ -191,7 +199,7 @@ const ACT = {
     if (!p) return;
     const o = document.createElement('div');
     o.className = 'veil zoom';
-    o.innerHTML = `<img alt="Foto del entrenamiento" src="${B.imgCached(p.full) || B.imgCached(p.th) || ''}">${R.host ? '<button class="btn alt zdel">Borrar foto</button>' : ''}`;
+    o.innerHTML = `<img alt="Foto del entrenamiento" src="${B.imgCached(p.full) || B.imgCached(p.th) || ''}">${canEditCat(x.cat) ? '<button class="btn alt zdel">Borrar foto</button>' : ''}`;
     const im = o.querySelector('img');
     B.getImage(p.full).then(u => { if (u) im.src = u; });
     o.onclick = e => {
@@ -203,13 +211,13 @@ const ACT = {
 
   // Asistencia
   mark: (t, id) => {
-    if (!hostOnly()) return;
+    if (U.lcat === '_fm' ? !hostOnly() : !catOk(U.lcat)) return;
     const cur = D.att && D.att.m && D.att.m[id], v = t.dataset.v;
     B.set('att/' + attId(), { date: U.date, kind: U.kind, cat: U.lcat, m: { [id]: cur === v ? B.DEL() : v } });
     vibrate(8);
   },
-  allP: () => { const m = {}; players(U.lcat).forEach(p => { m[p.id] = 'P'; }); B.set('att/' + attId(), { date: U.date, kind: U.kind, cat: U.lcat, m }); },
-  allClear: () => ask('¿Borrar las marcas de este día?', () => B.set('att/' + attId(), { date: U.date, kind: U.kind, cat: U.lcat, m: {} }, false), { yes: 'Sí, limpiar' }),
+  allP: () => { if (U.lcat === '_fm' ? !hostOnly() : !catOk(U.lcat)) return; const m = {}; (U.lcat === '_fm' ? coachList() : players(U.lcat)).forEach(p => { m[p.id] = 'P'; }); B.set('att/' + attId(), { date: U.date, kind: U.kind, cat: U.lcat, m }); },
+  allClear: () => (U.lcat === '_fm' ? R.host : canEditCat(U.lcat)) && ask('¿Borrar las marcas de este día?', () => B.set('att/' + attId(), { date: U.date, kind: U.kind, cat: U.lcat, m: {} }, false), { yes: 'Sí, limpiar' }),
 
   // Pagos
   mprev: () => { U.month = addMonth(U.month, -1); render(); },
@@ -222,6 +230,7 @@ const ACT = {
     if (!t) { const er = document.getElementById('tc-err'); if (er) er.textContent = 'Escribe un celular válido (10 dígitos, por ejemplo 300 123 4567).'; return; }
     D.myTel = t; e.value = ''; B.setQuiet('tels/' + B.uid, { tel: t, t: Date.now() }); render(); toast('¡Gracias! Número guardado.', { ok: true });
   },
+  mkcoach: (t, id) => coachSheet(id),
   remind: () => remindSheet(U.tab === 'pagos' ? U.month : thisMonth()),
   wa1: (t, id) => { const p = P(id); if (p) sendOne(p, U.month); },
   freemonth: () => {
@@ -365,6 +374,34 @@ function remindSheet(ym) {
 }
 const ymdOf = t => ymd(new Date(t));
 
+// ── Formadores ──────────────────────────────────────────────────────────────
+// El anfitrión nombra formador a una persona registrada y le asigna categorías.
+function coachSheet(uidv) {
+  if (!hostOnly()) return;
+  const u = D.users[uidv] || {}, cur = D.coaches[uidv];
+  if (!cats().length) { toast('Primero crea las categorías.'); return; }
+  const sel = new Set((cur && cur.cats) || (u.cat ? [u.cat] : []));
+  const s = sheet(`<div class="row">${uav(u, 'lg')}<div class="grow"><div class="name">${esc(u.name || (cur && cur.name) || 'Formador')}</div><div class="mute">${cur ? 'Formador' : 'Hacer formador'}</div></div></div>
+    <div class="mute" style="margin:10px 0 6px">¿De qué categorías? Ahí podrá llamar a lista y programar entrenos y partidos. No verá pagos ni datos personales, ni podrá sacar a nadie del club.</div>
+    <div class="ckl">${cats().map(c => `<label class="ck"><input type="checkbox" value="${c.id}"${sel.has(c.id) ? ' checked' : ''}><span>${esc(c.name)}</span></label>`).join('')}</div>
+    <button class="btn" data-k="ok" style="margin-top:12px">${cur ? 'Guardar categorías' : '👟 Hacer formador'}</button>
+    ${cur ? '<button class="btn alt danger" data-k="del" style="margin-top:8px">Quitar el rol de formador</button>' : ''}`);
+  hydrate(s.body);
+  s.body.addEventListener('click', e => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    if (b.dataset.k === 'ok') {
+      const cs = Array.from(s.body.querySelectorAll('.ck input:checked')).map(i => i.value);
+      if (!cs.length) { toast('Elige al menos una categoría.'); return; }
+      const ops = [['set', 'coaches/' + uidv, { cats: cs, name: u.name || '', t: (cur && cur.t) || Date.now() }, false]];
+      if (u.fm) ops.push(['update', 'users/' + uidv, { fm: B.DEL() }]);
+      B.batch(ops); log((cur ? 'Categorías del formador ' : 'Nuevo formador: ') + (u.name || '') + ' (' + cs.map(cname).join(', ') + ')');
+      s.close(); toast(cur ? 'Categorías actualizadas.' : (u.name || 'La persona') + ' ya es formador.', { ok: true });
+    } else if (b.dataset.k === 'del') {
+      ask('¿Quitarle el rol de formador a ' + (u.name || 'esta persona') + '?', () => { B.del('coaches/' + uidv); log('Quitó formador: ' + (u.name || '')); s.close(); toast('Ya no es formador.', { ok: true }); }, { yes: 'Sí, quitar' });
+    }
+  });
+}
+
 // ── Plantel y personas ──────────────────────────────────────────────────────
 function playerSheet(pid) {
   const p = P(pid); if (!p) return;
@@ -461,6 +498,7 @@ function personSheet(uidv) {
     <button class="btn" data-k="save">Guardar nombre</button>
     ${p ? '' : '<button class="btn alt" data-k="add" style="margin-top:8px">Agregar al plantel</button><button class="btn alt" data-k="link" style="margin-top:8px">Vincular con jugador existente</button>'}
     ${u.np ? '<button class="btn alt" data-k="isplayer" style="margin-top:8px">Sí es jugador</button>' : ''}
+    ${D.coachesOk && !host ? `<button class="btn alt" data-k="coach" style="margin-top:8px">👟 ${D.coaches[uidv] ? 'Formador: categorías' : 'Hacer formador'}</button>` : ''}
     ${uidv === B.uid ? '<div class="mute small center" style="margin-top:12px">Para borrarte a ti: toca tu foto (arriba) → «Borrar mi cuenta del club».</div>' : p
       ? '<button class="btn alt danger" data-k="del" style="margin-top:14px">Borrar por completo (perfil, ficha y pagos)</button><button class="btn alt" data-k="delkeep" style="margin-top:8px">Borrar solo su perfil (conservar la ficha)</button>'
       : '<button class="btn alt danger" data-k="del" style="margin-top:14px">Borrar persona por completo</button>'}`);
@@ -472,6 +510,7 @@ function personSheet(uidv) {
     else if (k === 'add') { s.close(); approveSheet(uidv); }
     else if (k === 'link') { s.close(); linkSheet(uidv); }
     else if (k === 'isplayer') { B.update('users/' + uidv, { np: B.DEL() }); s.close(); }
+    else if (k === 'coach') { s.close(); coachSheet(uidv); }
     else if (k === 'del') ask('¿Borrar a ' + u.name + ' por completo?', async () => {
       s.close();
       const ops = await eraseOps(uidv, { ficha: true });
@@ -500,7 +539,7 @@ document.addEventListener('change', e => {
   if (t.closest('.sheet') || t.closest('.dlg')) return;
   const c = U.cat ? C(U.cat) : null;
   if (t.dataset.res !== undefined && t.dataset.res) {
-    const m = D.matches[t.dataset.res]; if (!m || !R.host) return;
+    const m = D.matches[t.dataset.res]; if (!m || !canEditCat(m.cat)) return;
     B.update('matches/' + t.dataset.res, { res: t.value.trim().replace(/\s*[-–:x]\s*/i, '-') });
     log('Resultado vs ' + m.rival + ': ' + t.value.trim()); toast('Marcador guardado.', { ok: true });
   }

@@ -15,6 +15,7 @@ App web (instalable en el celular) para administrar el club **Elite Independient
 - **Pagos:** mes a mes, con un toque por jugador, totales recaudados y pendientes, filtros, búsqueda, historial del año, plazo de pago y meses sin cobro. Cada jugador ve solo sus propios pagos.
 - **Recordatorios de pago:** del 1 al día del plazo el anfitrión ve una tarjeta para recordar por WhatsApp a cada acudiente (mensaje listo, un toque por persona) o al grupo del club. Quien debe ve una franja «Recuerda pagar» en todas las pantallas y un aviso grande al abrir la app, que desaparecen apenas se registra su pago.
 - **Uniformes:** el anfitrión elige qué uniforme (rojo o negro) se usa en cada entreno y partido; todos lo ven en las tarjetas, en Inicio y en «¿Qué uniforme toca?».
+- **Formadores:** el anfitrión nombra formadores (entrenadores) en Personas y elige sus categorías. Ellos llaman a lista y programan entrenos y partidos solo de esas categorías; no ven pagos, celulares ni Personas, y no pueden sacar a nadie (eso es solo del anfitrión). El anfitrión también llama a lista a los formadores.
 - **Personas:** quién se registró, agregarlo al plantel o vincularlo con su ficha, y manejo de anfitriones.
 - **Funciona sin internet** con lo último que cargó; los cambios se envían solos al volver la conexión.
 - **Registro de cambios** y **copia de seguridad** para anfitriones.
@@ -59,8 +60,11 @@ pruebas/                pruebas automáticas
 | `users` | perfil de cada persona (nombre, foto, categoría pedida) | todos | cada uno el suyo; anfitriones |
 | `tels` | WhatsApp del acudiente que paga | cada uno el suyo; anfitriones | cada uno el suyo; anfitriones |
 | `club` | plazo de pago, meses sin cobro, mensaje de recordatorio | todos | anfitriones |
-| `cats`, `players`, `matches`, `rivals`, `train`, `kits`, `att` | datos del club | todos | anfitriones |
+| `coaches` | formadores y sus categorías | todos | anfitriones |
+| `cats`, `players`, `kits` | datos del club | todos | anfitriones |
+| `matches`, `train`, `att` | partidos, entrenos, asistencia | todos | anfitriones; formadores (solo sus categorías) |
+| `rivals` | rivales y escudos | todos | anfitriones y formadores |
 | `pay` | pagos por jugador y mes | anfitriones; cada jugador el suyo | anfitriones |
-| `log` | registro de cambios | anfitriones | anfitriones |
+| `log` | registro de cambios | anfitriones | anfitriones; formadores agregan lo suyo |
 | `img` | fotos (cada una se descarga una sola vez y queda en el celular) | todos | quien la sube |
 | `hostkeys/{código}/members` | anfitriones | anfitriones | quien sabe el código |

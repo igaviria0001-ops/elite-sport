@@ -1,6 +1,6 @@
 // Pantallas de Elite Independiente (HTML). Solo dibujan; las acciones están en actions.js.
 import * as B from './backend.js';
-import { D, U, R, cats, C, P, cname, players, myPlayer, userOf, photoOf, users, pendingUsers, feeOf, paidOf, nameMatch, isHostUser, playerOfUser, list, joinMonth, dueDay, isFree, telOf, remOf, debtOf, payReady, isLate } from './state.js';
+import { D, U, R, cats, C, P, cname, players, myPlayer, userOf, photoOf, users, pendingUsers, feeOf, paidOf, nameMatch, isHostUser, playerOfUser, list, joinMonth, dueDay, isFree, telOf, remOf, debtOf, payReady, isLate, isCoach, isCoachUser, coachCats, staff, canEditCat, staffCats, coachList } from './state.js';
 import { esc, ymd, fmtWhen, dayNum, monthOnly, phoneShow, today, fmtDay, fmtShort, fmtTime, monthName, monthShort, addMonth, ago, stamp, money, slug, initials, firstName, byName, cap, thisMonth } from './util.js';
 import { OB } from './onboard.js';
 
@@ -71,7 +71,7 @@ export function headerRole(st) {
   if (!R.profile) return '';
   const dot = !st.online ? '<span class="sync off">● Sin conexión</span>' : st.pending ? '<span class="sync busy">↻ Guardando…</span>' : '<span class="sync on" title="En línea y al día">●</span>';
   const mp = myPlayer();
-  const who = R.host ? `<b class="gold">ANFITRIÓN</b> · ${esc(firstName(R.profile.name))}` : `Hola, ${esc(firstName(R.profile.name))}${mp && mp.cat ? ' · ' + esc(cname(mp.cat)) : ''}`;
+  const who = R.host ? `<b class="gold">ANFITRIÓN</b> · ${esc(firstName(R.profile.name))}` : isCoach() ? `<b class="gold">FORMADOR</b> · ${esc(firstName(R.profile.name))}` : `Hola, ${esc(firstName(R.profile.name))}${mp && mp.cat ? ' · ' + esc(cname(mp.cat)) : ''}`;
   return `${who} ${dot}`;
 }
 // Franja de «Recuerda pagar» para quien debe: visible en todas las pantallas.
@@ -89,8 +89,11 @@ export function headerMe() {
   if (!R.profile) return '';
   return `<button class="me" data-act="profile" aria-label="Mi perfil">${uav(R.profile)}</button>`;
 }
+// Un formador que no es jugador no tiene pagos: no ve esa pestaña.
+export const showPagos = () => R.host || !isCoach() || !!myPlayer();
 export function navHtml() {
-  const tabs = [['inicio', 'Inicio'], ['cats', 'Categorías'], ['partidos', 'Partidos'], ['entreno', 'Entreno'], ['lista', R.host ? 'Lista' : 'Asistencia'], ['pagos', 'Pagos']];
+  const tabs = [['inicio', 'Inicio'], ['cats', 'Categorías'], ['partidos', 'Partidos'], ['entreno', 'Entreno'], ['lista', staff() ? 'Lista' : 'Asistencia']];
+  if (showPagos()) tabs.push(['pagos', 'Pagos']);
   if (R.host) tabs.push(['personas', 'Personas']);
   const n = R.host ? pendingUsers().length : 0;
   const owe = payReady() && debtOf(myPlayer()).length > 0;
@@ -109,18 +112,20 @@ function installCard() {
 export function vOnboard() {
   const cs = cats();
   const ph = OB.photo ? `<img src="${OB.photo}" alt="Tu foto">` : '<span class="cam">📷</span><span>Agregar foto</span>';
+  const fm = !R.host && OB.fm && D.coachesOk; // registro de formador
   return gateHead(R.host ? 'Acceso de anfitrión activo' : 'Bienvenidos al club') + installCard() + `
   <div class="card onb">
-    <div class="step">Crea tu perfil${R.host ? '' : ' de jugador'}</div>
+    <div class="step">Crea tu perfil${R.host ? '' : fm ? ' de formador' : ' de jugador'}</div>
     <button class="pp${OB.photo ? ' has' : ''}" data-act="ob-photo" aria-label="Foto de perfil">${ph}</button>
     <div class="mute center">${OB.photo ? 'Toca la foto para cambiarla' : 'Una foto donde se vea bien la cara' + (R.host ? ' (opcional para anfitriones)' : '')}</div>
-    <label class="lbl" for="ob-name">${R.host ? 'Tu nombre y apellido' : 'Nombre y apellido del jugador'}</label>
+    <label class="lbl" for="ob-name">${R.host || fm ? 'Tu nombre y apellido' : 'Nombre y apellido del jugador'}</label>
     <input id="ob-name" data-keep autocomplete="name" autocapitalize="words" maxlength="40" placeholder="Ej. Santiago Gómez" value="${esc(OB.name || '')}">
     <div class="err" id="ob-err" aria-live="polite"></div>
-    ${D.myTelOk && !R.host ? `<label class="lbl" for="ob-tel">Celular del acudiente (WhatsApp)</label><input id="ob-tel" data-keep type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="Ej. 300 123 4567" value="${esc(OB.tel || '')}"><div class="mute small" style="margin-top:4px">Del papá, mamá o acudiente que paga la cuota (o del jugador, si paga él). Solo lo ven los anfitriones, para recordar los pagos.</div><div class="err" id="ob-terr" aria-live="polite"></div>` : ''}
-    ${cs.length && !R.host ? `<label class="lbl" for="ob-cat">Categoría</label><select id="ob-cat" data-keep>${catOpts(OB.cat || '', '¿En qué categoría juega?')}</select>` : ''}
+    ${D.myTelOk && !R.host ? `<label class="lbl" for="ob-tel">${fm ? 'Tu celular (WhatsApp)' : 'Celular del acudiente (WhatsApp)'}</label><input id="ob-tel" data-keep type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="Ej. 300 123 4567" value="${esc(OB.tel || '')}"><div class="mute small" style="margin-top:4px">${fm ? 'Para que el club pueda escribirte. Solo lo ven los anfitriones.' : 'Del papá, mamá o acudiente que paga la cuota (o del jugador, si paga él). Solo lo ven los anfitriones, para recordar los pagos.'}</div><div class="err" id="ob-terr" aria-live="polite"></div>` : ''}
+    ${cs.length && !R.host && !fm ? `<label class="lbl" for="ob-cat">Categoría</label><select id="ob-cat" data-keep>${catOpts(OB.cat || '', '¿En qué categoría juega?')}</select>` : ''}
     <button class="btn" data-act="ob-save" style="margin-top:14px">Entrar</button>
     <div class="mute small center" style="margin-top:10px">Los anfitriones del club verán tu nombre y tu foto para identificarte. Se guarda en este celular: no tendrás que volver a registrarte.</div>
+    ${!R.host && D.coachesOk ? `<div class="center" style="margin-top:12px"><button class="lnk fmlink" data-act="ob-fm">${fm ? '← Soy jugador' : '¿Eres formador (entrenador) del club? Regístrate aquí'}</button></div>` : ''}
   </div>`;
 }
 export function vBoot() {
@@ -164,29 +169,35 @@ function catGrid() {
 }
 export function vInicio() {
   let h = localBanner();
-  const mp = myPlayer(), fc = R.host ? '' : mp ? mp.cat : (R.profile.cat && D.cats[R.profile.cat] ? R.profile.cat : '');
-  if (!R.host && D.myTelOk && !D.myTel) h += `<div class="card telc"><div class="name">📱 Falta el celular del acudiente</div><div class="mute small">Del papá, mamá o acudiente que paga la cuota, para avisarle por WhatsApp. Solo lo ven los anfitriones.</div><div class="row" style="margin-top:10px"><input id="tc-tel" data-keep type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="Ej. 300 123 4567" aria-label="Celular del acudiente"><button class="btn sm" data-act="savetel">Guardar</button></div><div class="err" id="tc-err"></div></div>`;
-  if (!R.host) {
+  const mp = myPlayer(), coach = isCoach(), fc = R.host || coach ? '' : mp ? mp.cat : (R.profile.cat && D.cats[R.profile.cat] ? R.profile.cat : '');
+  const mineEv = e => !coach || !e.cat || coachCats().includes(e.cat);
+  if (!R.host && D.myTelOk && !D.myTel) h += coach || R.profile.fm ? `<div class="card telc"><div class="name">📱 Falta tu celular</div><div class="mute small">Para que el club pueda escribirte por WhatsApp. Solo lo ven los anfitriones.</div><div class="row" style="margin-top:10px"><input id="tc-tel" data-keep type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="Ej. 300 123 4567" aria-label="Tu celular"><button class="btn sm" data-act="savetel">Guardar</button></div><div class="err" id="tc-err"></div></div>` : `<div class="card telc"><div class="name">📱 Falta el celular del acudiente</div><div class="mute small">Del papá, mamá o acudiente que paga la cuota, para avisarle por WhatsApp. Solo lo ven los anfitriones.</div><div class="row" style="margin-top:10px"><input id="tc-tel" data-keep type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="Ej. 300 123 4567" aria-label="Celular del acudiente"><button class="btn sm" data-act="savetel">Guardar</button></div><div class="err" id="tc-err"></div></div>`;
+  if (coach) {
+    const cc = staffCats();
+    h += `<div class="card ficha"><small>Formador</small><div class="big2">${esc(R.profile.name)}</div><div class="mute">${cc.length ? 'Tus categorías: ' + esc(cc.map(c => c.name).join(', ')) : 'El anfitrión todavía no te asignó categorías.'}</div>${cc.length ? '<div class="chips"><button class="P on" data-go="lista">📋 Llamar a lista</button><button data-go="entreno">＋ Programar entreno</button></div>' : ''}</div>`;
     if (mp) h += ficha(mp);
+  } else if (!R.host) {
+    if (mp) h += ficha(mp);
+    else if (R.profile.fm) h += `<div class="card hero"><div class="big">¡Hola, ${esc(firstName(R.profile.name))}!</div><small>Pediste ser formador. Cuando el anfitrión te nombre y te asigne tus categorías, podrás llamar a lista y programar entrenos y partidos.</small></div>`;
     else h += `<div class="card hero"><div class="big">¡Hola, ${esc(firstName(R.profile.name))}!</div><small>Tu perfil quedó registrado. El anfitrión te agregará al plantel de tu categoría.</small></div>`;
   } else {
     const n = pendingUsers().length;
     h += remindCard();
-    if (n) h += `<button class="card alertc" data-tab="personas"><span class="badge big">${n}</span><span class="grow">${n === 1 ? 'Una persona nueva se registró' : n + ' personas nuevas se registraron'}. Agrégalas al plantel.</span><span class="chev">›</span></button>`;
+    if (n) h += `<button class="card alertc" data-tab="personas"><span class="badge big">${n}</span><span class="grow">${n === 1 ? 'Una persona nueva se registró' : n + ' personas nuevas se registraron'}. ${pendingUsers().some(u => u.fm) ? 'Hay quien pide ser formador.' : 'Agrégalas al plantel.'}</span><span class="chev">›</span></button>`;
   }
-  const up = upMatches(fc)[0];
+  const up = upMatches(fc).filter(mineEv)[0];
   if (up) h += heroMatch(up);
   else if (R.host) h += `<div class="card hero"><div class="big">Bienvenido, Elite Independiente</div><small>${cats().length ? 'No hay partidos programados.' : 'Crea tus categorías y agrega a tus jugadores.'}</small></div>`;
-  const nt = upTrain(fc)[0];
+  const nt = upTrain(fc).filter(mineEv)[0];
   if (nt) h += trainMini(nt);
   h += '<h2>Categorías</h2>';
   if (!cats().length) h += R.host ? empty('Aún no hay categorías.', '<button class="btn" data-go="cats">Crear categoría</button>') : empty('Aún no hay categorías.');
   else h += catGrid();
-  const showCats = R.host ? cats() : cats().filter(c => mp && c.id === mp.cat);
+  const showCats = R.host ? cats() : coach ? staffCats() : cats().filter(c => mp && c.id === mp.cat);
   showCats.forEach(c => {
     const ps = players(c.id);
     if (!ps.length) return;
-    h += `<h2>${R.host ? esc(c.name) : 'Tu equipo · ' + esc(c.name)}</h2><div class="card">` + ps.map(p => `<div class="row prow">${av(p)}<div class="grow name">${esc(p.name)}${p.id === (mp && mp.id) ? ' <span class="mute">(tú)</span>' : ''}</div><span class="mute">${esc(p.pos || '')}</span></div>`).join('') + '</div>';
+    h += `<h2>${R.host || coach ? esc(c.name) : 'Tu equipo · ' + esc(c.name)}</h2><div class="card">` + ps.map(p => `<div class="row prow">${av(p)}<div class="grow name">${esc(p.name)}${p.id === (mp && mp.id) ? ' <span class="mute">(tú)</span>' : ''}</div><span class="mute">${esc(p.pos || '')}</span></div>`).join('') + '</div>';
   });
   h += vKits();
   if (R.host) h += vLog();
@@ -202,8 +213,8 @@ export function upcomingEvents(cat) {
   return ev.sort((a, b) => ((a.date + a.time) < (b.date + b.time) ? -1 : 1));
 }
 function vKits() {
-  const mp = myPlayer(), fc = R.host ? '' : mp ? mp.cat : (R.profile && R.profile.cat) || '';
-  const ev = upcomingEvents(fc).slice(0, 6);
+  const mp = myPlayer(), fc = R.host || isCoach() ? '' : mp ? mp.cat : (R.profile && R.profile.cat) || '';
+  const ev = upcomingEvents(fc).filter(e => !isCoach() || !e.cat || coachCats().includes(e.cat)).slice(0, 6);
   const k = (id, nm, val) => {
     const im = D.kits[id] && D.kits[id].img;
     const pic = im ? img(im, 'kit', 'Uniforme ' + nm) : `<img class="kit" src="assets/uniforme-${id === 'red' ? 'rojo' : 'negro'}.jpg" alt="Uniforme ${nm}">`;
@@ -211,7 +222,7 @@ function vKits() {
     return `<div class="card kitc${nx && ev[0] === nx ? ' sel' : ''}"><div class="name">Uniforme ${nm}</div><button class="kitb" data-act="viewkit" data-id="${id}" aria-label="Ver uniforme ${nm}">${pic}</button>${nx ? `<div class="kitn">Próximo uso: <b>${esc(fmtWhen(nx.date))}</b></div>` : ''}${R.host ? `<button class="mini" data-act="kitphoto" data-id="${id}">📷 Cambiar foto</button>` : ''}</div>`;
   };
   const rows = ev.filter(e => e.kit || R.host);
-  const agenda = rows.length ? `<div class="card kagenda"><div class="name">¿Qué uniforme toca?</div>${rows.map(e => `<div class="krow row"><div class="kwhen">${esc(fmtWhen(e.date))}${e.time ? `<small>${esc(fmtTime(e.time))}</small>` : ''}</div><div class="grow"><div>${esc(e.what)}</div>${R.host && e.cat ? `<div class="mute small">${esc(cname(e.cat))}</div>` : ''}</div>${kitChip(e.kit) || '<span class="kchip none">Por definir</span>'}</div>`).join('')}${R.host ? '<div class="mute small" style="margin-top:8px">Se elige al crear o editar (✎) cada entreno y partido.</div>' : ''}</div>` : '';
+  const agenda = rows.length ? `<div class="card kagenda"><div class="name">¿Qué uniforme toca?</div>${rows.map(e => `<div class="krow row"><div class="kwhen">${esc(fmtWhen(e.date))}${e.time ? `<small>${esc(fmtTime(e.time))}</small>` : ''}</div><div class="grow"><div>${esc(e.what)}</div>${staff() && e.cat ? `<div class="mute small">${esc(cname(e.cat))}</div>` : ''}</div>${kitChip(e.kit) || '<span class="kchip none">Por definir</span>'}</div>`).join('')}${staff() ? '<div class="mute small" style="margin-top:8px">Se elige al crear o editar (✎) cada entreno y partido.</div>' : ''}</div>` : '';
   return `<h2>Uniformes</h2>${agenda}<div class="kits">${k('red', 'rojo', 'Rojo')}${k('black', 'negro', 'Negro')}</div>`;
 }
 function vLog() {
@@ -276,13 +287,13 @@ export function vPartidos() {
   defCat();
   const t = today(), em = U.editMatch ? D.matches[U.editMatch] : null;
   let h = '';
-  if (R.host) {
+  if (staff() && (R.host || staffCats().length)) {
     const m = em || {};
     h += `<div class="card form"><div class="ftitle">${em ? 'Editar partido' : 'Nuevo partido'}</div>
     <div class="grid"><input id="mr" data-keep maxlength="40" placeholder="Rival" value="${esc(m.rival || '')}"><input id="mp" data-keep maxlength="60" placeholder="Cancha o lugar" value="${esc(m.place || '')}"></div>
     <div class="grid"><input type="date" id="md" data-keep value="${esc(m.date || t)}" aria-label="Fecha"><input type="time" id="mt" data-keep value="${esc(m.time || '')}" aria-label="Hora"></div>
     <button class="btn alt pickc" data-act="mcrest">${OBM.crest ? `<img src="${OBM.crest}" alt="">Escudo listo ✓` : '📷 Escudo del rival (opcional)'}</button>
-    ${cats().length ? `<select id="mc" data-keep aria-label="Categoría">${catOpts(m.cat || U.fcat || '', 'Todas las categorías')}</select>` : ''}
+    ${cats().length ? `<select id="mc" data-keep aria-label="Categoría">${schedCatOpts(m.cat || U.fcat || '')}</select>` : ''}
     <select id="mk" data-keep aria-label="Uniforme"><option value="">Uniforme: por definir</option><option value="Rojo"${m.kit === 'Rojo' ? ' selected' : ''}>Uniforme rojo</option><option value="Negro"${m.kit === 'Negro' ? ' selected' : ''}>Uniforme negro</option></select>
     <button class="btn" data-act="savematch">${em ? 'Guardar cambios' : 'Guardar partido'}</button>${em ? '<button class="btn alt" data-act="canceledit" style="margin-top:8px">Cancelar</button>' : ''}</div>`;
   }
@@ -296,11 +307,18 @@ export function vPartidos() {
   return h;
 }
 export const OBM = { crest: '' };
+// Opciones de categoría para programar: el anfitrión todas (y «Todas»), el formador solo las suyas.
+function schedCatOpts(sel) {
+  if (R.host) return catOpts(sel, 'Todas las categorías');
+  const cc = staffCats();
+  const pick = cc.some(c => c.id === sel) ? sel : (cc.some(c => c.id === U.fcat) ? U.fcat : (cc[0] || {}).id);
+  return cc.map(c => `<option value="${c.id}"${c.id === pick ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+}
 function mCard(m, past) {
-  const canRes = R.host && m.date <= today();
-  return `<div class="card mcard"><div class="row">${rv(m.rival, R.host)}<div class="grow"><div class="name">vs ${esc(m.rival)}${ctag(m.cat)}</div><div class="mute">${esc(fmtDay(m.date))}${m.time ? ' · ' + esc(fmtTime(m.time)) : ''}${m.place ? ' · ' + esc(m.place) : ''}</div></div>
+  const can = canEditCat(m.cat), canRes = can && m.date <= today();
+  return `<div class="card mcard"><div class="row">${rv(m.rival, can)}<div class="grow"><div class="name">vs ${esc(m.rival)}${ctag(m.cat)}</div><div class="mute">${esc(fmtDay(m.date))}${m.time ? ' · ' + esc(fmtTime(m.time)) : ''}${m.place ? ' · ' + esc(m.place) : ''}</div></div>
   ${canRes ? `<input class="res" id="res-${m.id}" data-keep inputmode="text" maxlength="9" placeholder="Marcador" value="${esc(m.res || '')}" data-res="${m.id}" aria-label="Marcador (Elite - rival)">` : m.res ? `<div class="score">${esc(m.res)}</div>` : ''}
-  ${R.host ? `<button class="x" aria-label="Editar partido" data-act="editmatch" data-id="${m.id}">✎</button><button class="x" aria-label="Borrar partido" data-act="delmatch" data-id="${m.id}">×</button>` : ''}</div>${past && m.res ? `<div class="rrow">${resTag(m.res)}</div>` : ''}${kitLine(m.kit, !past)}</div>`;
+  ${can ? `<button class="x" aria-label="Editar partido" data-act="editmatch" data-id="${m.id}">✎</button><button class="x" aria-label="Borrar partido" data-act="delmatch" data-id="${m.id}">×</button>` : ''}</div>${past && m.res ? `<div class="rrow">${resTag(m.res)}</div>` : ''}${kitLine(m.kit, !past)}</div>`;
 }
 
 // ── Entrenamientos ──────────────────────────────────────────────────────────
@@ -308,11 +326,11 @@ export function vEntreno() {
   defCat();
   const t = today(), ex = U.editTrain ? D.train[U.editTrain] : null;
   let h = '';
-  if (R.host) {
+  if (staff() && (R.host || staffCats().length)) {
     const x = ex || {};
     h += `<div class="card form"><div class="ftitle">${ex ? 'Editar entrenamiento' : 'Nuevo entrenamiento'}</div>
     <div class="grid"><input type="date" id="td" data-keep value="${esc(x.date || t)}" aria-label="Fecha"><input type="time" id="tt" data-keep value="${esc(x.time || '')}" aria-label="Hora"></div>
-    <div class="grid"><input id="tp" data-keep maxlength="60" placeholder="Lugar" value="${esc(x.place || '')}"><select id="tc" data-keep aria-label="Categoría">${cats().length ? catOpts(x.cat || U.fcat || '', 'Todas las categorías') : '<option value="">Sin categoría</option>'}</select></div>
+    <div class="grid"><input id="tp" data-keep maxlength="60" placeholder="Lugar" value="${esc(x.place || '')}"><select id="tc" data-keep aria-label="Categoría">${cats().length ? schedCatOpts(x.cat || U.fcat || '') : '<option value="">Sin categoría</option>'}</select></div>
     <div class="grid"><select id="ty" data-keep aria-label="Tipo de entrenamiento">${TYPES.map(([n, i]) => `<option value="${n}"${(x.type || 'Técnico') === n ? ' selected' : ''}>${i} ${n}</option>`).join('')}</select><select id="tk" data-keep aria-label="Uniforme"><option value="">Uniforme: por definir</option><option value="Rojo"${x.kit === 'Rojo' ? ' selected' : ''}>Uniforme rojo</option><option value="Negro"${x.kit === 'Negro' ? ' selected' : ''}>Uniforme negro</option></select></div>
     <textarea id="tn" data-keep rows="2" maxlength="400" placeholder="Qué se va a trabajar (ej. pases cortos, definición)">${esc(x.note || '')}</textarea>
     ${ex ? '' : '<select id="tr" data-keep aria-label="Repetir"><option value="1">Solo este día</option><option value="4">Repetir cada semana · 4 semanas</option><option value="8">Repetir cada semana · 8 semanas</option><option value="12">Repetir cada semana · 12 semanas</option></select>'}
@@ -331,26 +349,32 @@ export function vEntreno() {
 }
 function tCard(x) {
   const ph = (x.photos || []).map((p, i) => `<button class="tph" data-act="viewphoto" data-id="${x.id}" data-i="${i}" aria-label="Ver foto">${img(p.th, '', 'Foto del entrenamiento')}</button>`).join('');
-  return `<div class="card tcard"><div class="row"><div class="ti">${typeIcon(x.type)}</div><div class="grow"><div class="name">${esc(fmtDay(x.date))}${x.time ? ' · ' + esc(fmtTime(x.time)) : ''}</div><div class="mute">${esc([x.type, x.place].filter(Boolean).join(' · '))}${ctag(x.cat)}</div></div>${R.host ? `<button class="x" aria-label="Editar entrenamiento" data-act="edittrain" data-id="${x.id}">✎</button><button class="x" aria-label="Borrar entrenamiento" data-act="deltrain" data-id="${x.id}">×</button>` : ''}</div>
-  ${kitLine(x.kit, x.date >= today())}${x.note ? `<div class="tnote">${esc(x.note)}</div>` : ''}${ph ? `<div class="tphs">${ph}</div>` : ''}${R.host ? `<button class="btn alt sm2" data-act="trainphotos" data-id="${x.id}">📷 Agregar fotos</button>` : ''}</div>`;
+  return `<div class="card tcard"><div class="row"><div class="ti">${typeIcon(x.type)}</div><div class="grow"><div class="name">${esc(fmtDay(x.date))}${x.time ? ' · ' + esc(fmtTime(x.time)) : ''}</div><div class="mute">${esc([x.type, x.place].filter(Boolean).join(' · '))}${ctag(x.cat)}</div></div>${canEditCat(x.cat) ? `<button class="x" aria-label="Editar entrenamiento" data-act="edittrain" data-id="${x.id}">✎</button><button class="x" aria-label="Borrar entrenamiento" data-act="deltrain" data-id="${x.id}">×</button>` : ''}</div>
+  ${kitLine(x.kit, x.date >= today())}${x.note ? `<div class="tnote">${esc(x.note)}</div>` : ''}${ph ? `<div class="tphs">${ph}</div>` : ''}${canEditCat(x.cat) ? `<button class="btn alt sm2" data-act="trainphotos" data-id="${x.id}">📷 Agregar fotos</button>` : ''}</div>`;
 }
 
 // ── Asistencia ──────────────────────────────────────────────────────────────
 const MK = { P: ['Presente', 'var(--ok)'], T: ['Tarde', 'var(--late)'], A: ['Ausente', 'var(--no)'] };
 export function vLista() {
   if (!cats().length) return R.host ? empty('Primero crea una categoría y agrega jugadores.', '<button class="btn" data-go="cats">Ir a Categorías</button>') : empty('Aún no hay categorías.');
-  if (!R.host) return vMiAsistencia();
-  const ps = players(U.lcat), a = (D.att && D.att.m) || {}, c = { P: 0, T: 0, A: 0 };
+  if (!staff()) return vMiAsistencia();
+  const cc = staffCats();
+  if (!cc.length && !R.host) return empty('El anfitrión todavía no te asignó categorías. Cuando lo haga, aquí podrás llamar a lista.');
+  const fmList = U.lcat === '_fm' && R.host;
+  // Personas de la lista: jugadores de la categoría, o los formadores (solo el anfitrión).
+  const ps = fmList ? coachList().map(k => Object.assign({ isUser: true, pos: (k.cats || []).map(cname).filter(Boolean).join(', ') || 'Formador' }, D.users[k.id] || { name: k.name || 'Formador' }, { id: k.id })) : players(U.lcat);
+  const a = (D.att && D.att.m) || {}, c = { P: 0, T: 0, A: 0 };
   ps.forEach(p => { if (a[p.id]) c[a[p.id]]++; });
-  const mt = U.kind === 'Partido' ? list(D.matches).find(m => m.date === U.date && (!m.cat || m.cat === U.lcat)) : null;
-  let h = `<select id="lc" style="margin-bottom:8px" aria-label="Categoría">${catOpts(U.lcat)}</select><div class="grid"><input type="date" id="d" value="${U.date}" aria-label="Fecha"><select id="k" aria-label="Tipo">${['Entrenamiento', 'Partido'].map(o => `<option${o === U.kind ? ' selected' : ''}>${o}</option>`).join('')}</select></div>`;
+  const mt = !fmList && U.kind === 'Partido' ? list(D.matches).find(m => m.date === U.date && (!m.cat || m.cat === U.lcat)) : null;
+  const opts = cc.map(x => `<option value="${x.id}"${x.id === U.lcat ? ' selected' : ''}>${esc(x.name)}</option>`).join('') + (R.host && coachList().length ? `<option value="_fm"${fmList ? ' selected' : ''}>👟 Formadores</option>` : '');
+  let h = `<select id="lc" style="margin-bottom:8px" aria-label="Categoría">${opts}</select><div class="grid"><input type="date" id="d" value="${U.date}" aria-label="Fecha"><select id="k" aria-label="Tipo">${['Entrenamiento', 'Partido'].map(o => `<option${o === U.kind ? ' selected' : ''}>${o}</option>`).join('')}</select></div>`;
   if (mt) h += `<div class="mute" style="margin:-2px 0 6px">Partido vs ${esc(mt.rival)}</div>`;
-  if (!ps.length) return h + empty('Esta categoría no tiene jugadores todavía.');
+  if (!ps.length) return h + empty(fmList ? 'No hay formadores.' : 'Esta categoría no tiene jugadores todavía.');
   h += `<div class="sum"><span style="color:var(--ok)">Presentes ${c.P}</span><span style="color:var(--late)">Tarde ${c.T}</span><span style="color:var(--no)">Ausentes ${c.A}</span><span class="mute">Sin marcar ${ps.length - c.P - c.T - c.A}</span></div>`;
   h += '<div class="chips quick"><button data-act="allP">✓ Todos presentes</button><button data-act="allClear">Limpiar</button></div>';
   ps.forEach(p => {
     const s = a[p.id];
-    h += `<div class="card"><div class="row">${av(p)}<div class="grow"><div class="name">${esc(p.name)}</div><div class="mute">${esc(p.pos || '')}</div></div>${s ? `<span class="tag" style="background:${MK[s][1]}">${MK[s][0]}</span>` : ''}</div><div class="chips">` +
+    h += `<div class="card"><div class="row">${p.isUser ? uav(p) : av(p)}<div class="grow"><div class="name">${esc(p.name)}</div><div class="mute">${esc(p.pos || '')}</div></div>${s ? `<span class="tag" style="background:${MK[s][1]}">${MK[s][0]}</span>` : ''}</div><div class="chips">` +
       ['P', 'T', 'A'].map(x => `<button class="${x}${s === x ? ' on' : ''}" data-act="mark" data-id="${p.id}" data-v="${x}">${MK[x][0]}</button>`).join('') + '</div></div>';
   });
   return h;
@@ -416,16 +440,18 @@ export function yearGrid(p, y, edit) {
 
 // ── Personas (solo anfitriones) ─────────────────────────────────────────────
 export function vPersonas() {
-  const pend = pendingUsers(), all = users(), hosts = Object.keys(D.hosts);
-  let h = `<div class="seg"><button class="${U.personas === 'nuevas' ? 'on' : ''}" data-act="pseg" data-id="nuevas">Nuevas (${pend.length})</button><button class="${U.personas === 'todas' ? 'on' : ''}" data-act="pseg" data-id="todas">Todas (${all.length})</button><button class="${U.personas === 'anf' ? 'on' : ''}" data-act="pseg" data-id="anf">Anfitriones (${hosts.length})</button></div>`;
+  const pend = pendingUsers(), all = users(), hosts = Object.keys(D.hosts), fms = coachList();
+  const seg = (id, l) => `<button class="${U.personas === id ? 'on' : ''}" data-act="pseg" data-id="${id}">${l}</button>`;
+  let h = `<div class="seg scroll">${seg('nuevas', `Nuevas (${pend.length})`)}${seg('todas', `Todas (${all.length})`)}${D.coachesOk ? seg('fm', `Formadores (${fms.length})`) : ''}${seg('anf', `Anfitriones (${hosts.length})`)}</div>`;
   if (U.personas === 'nuevas') {
     h += '<div class="mute" style="margin:4px 0 10px">Personas que se registraron en la app y todavía no están en el plantel.</div>';
     if (!pend.length) return h + empty('No hay personas nuevas. Cuando alguien se registre aparecerá aquí.');
     pend.forEach(u => {
       const sug = nameMatch(u.name);
       h += `<div class="card"><div class="row">${uav(u, 'lg')}<div class="grow"><div class="name">${esc(u.name)}</div><div class="mute">Se registró ${esc(ago(u.t))}${u.cat && cname(u.cat) ? ' · Pidió ' + esc(cname(u.cat)) : ''}${D.tels[u.id] ? ' · 📱 ' + esc(phoneShow(D.tels[u.id].tel)) : ''}</div></div></div>
-      ${sug ? `<div class="sugg">¿Es <b>${esc(sug.name)}</b> (${esc(cname(sug.cat))}) del plantel? <button class="btn sm" data-act="linkto" data-id="${u.id}" data-p="${sug.id}">Vincular</button></div>` : ''}
-      <div class="chips"><button class="P on wide" data-act="approve" data-id="${u.id}">✓ Agregar al plantel</button><button data-act="linkuser" data-id="${u.id}">Vincular…</button><button data-act="notplayer" data-id="${u.id}">No es jugador</button></div></div>`;
+      ${u.fm ? `<div class="sugg">👟 Pide ser <b>formador</b>.</div><div class="chips"><button class="P on wide" data-act="mkcoach" data-id="${u.id}">👟 Hacer formador</button><button data-act="approve" data-id="${u.id}">Es jugador</button><button data-act="notplayer" data-id="${u.id}">Ignorar</button></div></div>`
+      : `${sug ? `<div class="sugg">¿Es <b>${esc(sug.name)}</b> (${esc(cname(sug.cat))}) del plantel? <button class="btn sm" data-act="linkto" data-id="${u.id}" data-p="${sug.id}">Vincular</button></div>` : ''}
+      <div class="chips"><button class="P on wide" data-act="approve" data-id="${u.id}">✓ Agregar al plantel</button><button data-act="linkuser" data-id="${u.id}">Vincular…</button><button data-act="notplayer" data-id="${u.id}">No es jugador</button></div></div>`}`;
     });
     return h;
   }
@@ -433,8 +459,16 @@ export function vPersonas() {
     if (!all.length) return h + empty('Aún no se ha registrado nadie.');
     return h + all.map(u => {
       const p = playerOfUser(u.id);
-      const info = isHostUser(u.id) ? 'Anfitrión' : p ? `${esc(cname(p.cat) || 'Sin categoría')}${p.num ? ' · #' + esc(p.num) : ''}` : u.np ? 'No es jugador' : 'Sin plantel';
+      const info = isHostUser(u.id) ? 'Anfitrión' : isCoachUser(u.id) ? 'Formador · ' + esc(((D.coaches[u.id].cats || []).map(cname).filter(Boolean).join(', ')) || 'sin categorías') : p ? `${esc(cname(p.cat) || 'Sin categoría')}${p.num ? ' · #' + esc(p.num) : ''}` : u.fm ? 'Pide ser formador' : u.np ? 'No es jugador' : 'Sin plantel';
       return `<button class="card row prow2" data-act="person" data-id="${u.id}">${uav(u)}<div class="grow"><div class="name">${esc(u.name)}${u.id === B.uid ? ' <span class="mute">(tú)</span>' : ''}</div><div class="mute">${info} · visto ${esc(ago(u.last || u.t))}</div></div><span class="chev">›</span></button>`;
+    }).join('');
+  }
+  if (U.personas === 'fm') {
+    h += '<div class="mute" style="margin:4px 0 10px">Llaman a lista y programan entrenos y partidos de sus categorías. No ven pagos ni datos personales, ni pueden sacar a nadie del club.</div>';
+    if (!fms.length) return h + empty('Todavía no hay formadores. Para nombrar uno: Personas → toca a la persona → «Hacer formador».');
+    return h + fms.map(k => {
+      const u = D.users[k.id] || { name: k.name || 'Formador' };
+      return `<button class="card row prow2" data-act="mkcoach" data-id="${k.id}">${uav(u)}<div class="grow"><div class="name">${esc(u.name)}</div><div class="mute">${esc((k.cats || []).map(cname).filter(Boolean).join(', ') || 'Sin categorías asignadas')}</div></div><span class="chev">›</span></button>`;
     }).join('');
   }
   h += '<div class="mute" style="margin:4px 0 10px">Entraron con el código de anfitrión. Pueden cambiar todo en la app.</div>';

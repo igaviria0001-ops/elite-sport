@@ -3,7 +3,7 @@ import * as B from './backend.js';
 import { R, D, cats, myPlayer, becomeHost, stopHost, cname, eraseOps } from './state.js';
 import { LS, esc, loadImage, pickFiles, nameProblem, cleanName, toast, sheet, ask, vibrate, phoneNorm, phoneShow } from './util.js';
 
-export const OB = { photo: '', name: '', cat: '', tel: '' };
+export const OB = { photo: '', name: '', cat: '', tel: '', fm: false };
 
 // ── Recorte circular de la foto (arrastrar y acercar) ───────────────────────
 export function cropImage(file, size = 320) {
@@ -88,18 +88,20 @@ export async function obSave(render) {
   let tel = '';
   if (te) {
     OB.tel = te.value; tel = phoneNorm(te.value);
-    if (!tel) { if (terr) terr.textContent = te.value.trim() ? 'Revisa el número: escribe el celular de 10 dígitos (por ejemplo 300 123 4567).' : 'Escribe el celular del acudiente que paga la cuota.'; te.focus(); vibrate(30); return; }
+    if (!tel) { if (terr) terr.textContent = te.value.trim() ? 'Revisa el número: escribe el celular de 10 dígitos (por ejemplo 300 123 4567).' : OB.fm ? 'Escribe tu celular.' : 'Escribe el celular del acudiente que paga la cuota.'; te.focus(); vibrate(30); return; }
     if (terr) terr.textContent = '';
   }
-  if (!OB.photo && !R.host) { toast('Agrega una foto del jugador para entrar.'); vibrate(30); return; }
+  const fm = !R.host && OB.fm && D.coachesOk;
+  if (!OB.photo && !R.host) { toast(fm ? 'Agrega tu foto para entrar.' : 'Agrega una foto del jugador para entrar.'); vibrate(30); return; }
   const name = cleanName(OB.name);
   const prof = { name, t: Date.now(), last: Date.now() };
   if (OB.photo) prof.photo = B.putImage(OB.photo);
-  if (OB.cat) prof.cat = OB.cat;
+  if (OB.cat && !fm) prof.cat = OB.cat;
+  if (fm) prof.fm = true;
   R.profile = prof; B.me.set(prof); R.meReady = true;
   B.set('users/' + B.uid, prof, false);
   if (tel) { D.myTel = tel; B.setQuiet('tels/' + B.uid, { tel, t: Date.now() }); }
-  OB.photo = ''; OB.name = ''; OB.cat = ''; OB.tel = '';
+  OB.photo = ''; OB.name = ''; OB.cat = ''; OB.tel = ''; OB.fm = false;
   render();
   toast('¡Listo, ' + name.split(' ')[0] + '! Tu registro quedó guardado.', { ok: true });
 }
@@ -110,8 +112,8 @@ export function telPrompt(render) {
   const last = LS.get('telask', 0);
   if (Date.now() - last < 3 * 86400000) return;
   LS.set('telask', Date.now());
-  const s = sheet(`<div class="center" style="font-size:40px">📱</div><div class="name center" style="font-size:19px">Celular del acudiente</div>
-    <div class="mute center" style="margin:6px 0 12px">Escribe el WhatsApp del papá, mamá o acudiente que paga la cuota (o el tuyo, si pagas tú). Así el club te recuerda los pagos. Solo lo ven los anfitriones.</div>
+  const s = sheet(`<div class="center" style="font-size:40px">📱</div><div class="name center" style="font-size:19px">${D.coaches[B.uid] || (R.profile && R.profile.fm) ? 'Tu celular' : 'Celular del acudiente'}</div>
+    <div class="mute center" style="margin:6px 0 12px">${D.coaches[B.uid] || (R.profile && R.profile.fm) ? 'Escribe tu WhatsApp para que el club pueda escribirte.' : 'Escribe el WhatsApp del papá, mamá o acudiente que paga la cuota (o el tuyo, si pagas tú). Así el club te recuerda los pagos.'} Solo lo ven los anfitriones.</div>
     <input id="tp-tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="Ej. 300 123 4567"><div class="err" id="tp-err"></div>
     <button class="btn" data-k="ok" style="margin-top:12px">Guardar</button><button class="btn alt" data-k="no" style="margin-top:8px">Ahora no</button>`);
   s.body.addEventListener('click', e => {

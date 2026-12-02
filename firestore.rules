@@ -7,7 +7,9 @@ rules_version = '2';
 //    perfil (nombre real y foto). Pueden VER categorías, partidos, entrenos,
 //    alineaciones y uniformes.
 //  · Solo los ANFITRIONES pueden crear, cambiar o borrar cosas, ver todos los
-//    pagos y el registro de cambios.
+//    pagos y el registro de cambios, y sacar a alguien del club.
+//  · Los FORMADORES (los nombra un anfitrión) llaman a lista y programan
+//    entrenos y partidos de sus categorías. No ven pagos ni datos personales.
 //  · Para ser anfitrión hay que escribir el código. El código vive SOLO aquí
 //    (en la ruta hostkeys/CH67/...): nunca aparece en el código de la app.
 //    Para cambiarlo, reemplaza CH67 por el nuevo código en las DOS líneas
@@ -31,6 +33,24 @@ service cloud.firestore {
       return request.resource.data.keys().hasOnly(keys);
     }
 
+    // Formadores: los nombra un anfitrión (coaches/{uid} con sus categorías).
+    // Pueden llamar a lista y programar entrenos y partidos SOLO de sus categorías.
+    function isCoach() {
+      return signedIn() && exists(/databases/$(database)/documents/coaches/$(request.auth.uid));
+    }
+    function coachFor(cat) {
+      return isCoach() && cat in get(/databases/$(database)/documents/coaches/$(request.auth.uid)).data.cats;
+    }
+    function staffCreate() {
+      return isHost() || coachFor(request.resource.data.cat);
+    }
+    function staffChange() {
+      return isHost() || (coachFor(resource.data.cat) && coachFor(request.resource.data.cat));
+    }
+    function staffDelete() {
+      return isHost() || coachFor(resource.data.cat);
+    }
+
     // ── Anfitriones ────────────────────────────────────────────────────────
     match /hostkeys/{key}/members/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || isHost());
@@ -45,10 +65,11 @@ service cloud.firestore {
     // ── Perfiles de las personas (nombre real y foto) ──────────────────────
     function validUser() {
       let d = request.resource.data;
-      return onlyKeys(['name', 'photo', 'cat', 't', 'last', 'np', 'kit'])
+      return onlyKeys(['name', 'photo', 'cat', 't', 'last', 'np', 'kit', 'fm'])
         && d.name is string && d.name.size() >= 3 && d.name.size() <= 50
         && (!('photo' in d) || d.photo == null || (d.photo is string && d.photo.size() <= 40))
-        && (!('kit' in d) || d.kit in ['red', 'black']);
+        && (!('kit' in d) || d.kit in ['red', 'black'])
+        && (!('fm' in d) || d.fm is bool);
     }
 
     match /users/{uid} {
@@ -96,21 +117,31 @@ service cloud.firestore {
     }
     match /matches/{id} {
       allow read: if signedIn();
-      allow write: if isHost();
+      allow create: if staffCreate();
+      allow update: if staffChange();
+      allow delete: if staffDelete();
     }
     match /rivals/{id} {
       allow read: if signedIn();
-      allow write: if isHost();
+      allow write: if isHost() || isCoach();
     }
     match /train/{id} {
       allow read: if signedIn();
-      allow write: if isHost();
+      allow create: if staffCreate();
+      allow update: if staffChange();
+      allow delete: if staffDelete();
     }
     match /kits/{id} {
       allow read: if signedIn();
       allow write: if isHost();
     }
     match /att/{id} {
+      allow read: if signedIn();
+      allow create: if staffCreate();
+      allow update: if staffChange();
+      allow delete: if staffDelete();
+    }
+    match /coaches/{uid} {
       allow read: if signedIn();
       allow write: if isHost();
     }
@@ -129,7 +160,8 @@ service cloud.firestore {
 
     // ── Registro de cambios (solo anfitriones) ─────────────────────────────
     match /log/{id} {
-      allow read, write: if isHost();
+      allow read, update, delete: if isHost();
+      allow create: if isHost() || (isCoach() && request.resource.data.u == request.auth.uid);
     }
   }
 }

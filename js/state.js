@@ -6,7 +6,8 @@ import { LS, today, thisMonth, byName, norm, ymd, addMonth, dayNum } from './uti
 export const D = {
   cats: {}, players: {}, matches: {}, rivals: {}, train: {}, kits: {}, users: {}, club: {},
   pay: {}, log: {}, hosts: {}, att: null, attCat: {}, myPay: null, payLoaded: false, myPayLoaded: false,
-  tels: {}, myTel: '', myTelOk: false // celulares de acudientes (myTelOk: el servidor deja leerlo)
+  tels: {}, myTel: '', myTelOk: false, // celulares de acudientes (myTelOk: el servidor deja leerlo)
+  coaches: {}, coachesOk: false // formadores {uid: {cats, name, t}} (coachesOk: las reglas ya los conocen)
 };
 export const loaded = new Set();
 
@@ -42,7 +43,17 @@ export const photoOf = p => (p ? p.photo || (userOf(p) || {}).photo || '' : '');
 export const myName = () => (R.profile && R.profile.name) || 'Anfitrión';
 export const users = () => list(D.users, (a, b) => (b.t || 0) - (a.t || 0));
 export const isHostUser = u => !!D.hosts[u];
-export const pendingUsers = () => users().filter(u => !u.np && !playerOfUser(u.id) && !isHostUser(u.id));
+export const pendingUsers = () => users().filter(u => !u.np && !playerOfUser(u.id) && !isHostUser(u.id) && !D.coaches[u.id]);
+// ── Formadores: como un usuario, pero llaman a lista y programan entrenos y
+// partidos de SUS categorías. Los nombra el anfitrión (coaches/{uid}).
+export const isCoachUser = u => !!D.coaches[u];
+export const isCoach = () => !R.host && !!D.coaches[B.uid];
+export const coachCats = () => ((D.coaches[B.uid] || {}).cats || []).filter(c => D.cats[c]);
+export const staff = () => R.host || isCoach();
+// ¿Puede programar o llamar a lista en esta categoría? ('' = todas: solo el anfitrión)
+export const canEditCat = cat => R.host || (isCoach() && !!cat && coachCats().includes(cat));
+export const staffCats = () => (R.host ? cats() : cats().filter(c => coachCats().includes(c.id)));
+export const coachList = () => list(D.coaches, (a, b) => byName((D.users[a.id] || a).name, (D.users[b.id] || b).name));
 export const feeOf = catId => { const c = D.cats[catId]; return c && +c.fee > 0 ? +c.fee : 0; };
 export const paidOf = (pid, ym) => { const p = R.host ? D.pay[pid] : D.myPay; return (p && p.m && p.m[ym]) || null; };
 export const joinMonth = p => (p && p.t ? ymd(new Date(p.t)).slice(0, 7) : '');
@@ -114,6 +125,7 @@ export async function eraseOps(uidv, { ficha = true } = {}) {
     for (const ym in m) if (m[ym] && names.has(m[ym].by)) ops.push(['set', 'pay/' + pid, { m: { [ym]: { by: '' } } }]);
   }
   if (D.hosts[uidv] && R.key && uidv !== B.uid) ops.push(['del', `hostkeys/${R.key}/members/${uidv}`]);
+  if (D.coaches[uidv]) ops.push(['del', 'coaches/' + uidv]);
   return ops;
 }
 
@@ -133,6 +145,7 @@ export function watchCore() {
   for (const c of CORE) sub(c, 1, () => B.watchCol(c, d => { D[c] = d; loaded.add(c); if (c === 'players') syncSubs(); redraw(); }));
   // Perfil propio: se espera la respuesta del servidor antes de pedir el registro.
   sub('club', 1, () => B.watchDoc('club/main', d => { D.club = d || {}; redraw(); }));
+  sub('coaches', 1, () => B.watchCol('coaches', d => { D.coaches = d; D.coachesOk = true; syncSubs(); redraw(); }, null, () => { D.coaches = {}; D.coachesOk = false; redraw(); }));
   sub('mytel', 1, () => B.watchDoc('tels/' + B.uid, d => { D.myTel = (d && d.tel) || ''; D.myTelOk = true; redraw(); }, () => { D.myTelOk = false; redraw(); }));
   sub('me', 1, () => B.watchDoc('users/' + B.uid, (d, m) => {
     if (d) { R.profile = d; B.me.set(d); R.meReady = true; }
@@ -184,7 +197,7 @@ export function syncSubs() {
   }
   // Asistencia: solo se lee cuando se está en esa pestaña.
   if (U.tab === 'lista') {
-    if (R.host) {
+    if (staff()) {
       if (U.lcat) sub('att', attId(), () => { D.att = null; return B.watchDoc('att/' + attId(), d => { D.att = d; redraw(); }); });
       unsub('attcat');
     } else {

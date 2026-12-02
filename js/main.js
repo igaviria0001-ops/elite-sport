@@ -1,9 +1,9 @@
 // Arranque de Elite Independiente: sesión, datos en vivo y dibujo de la pantalla.
 import * as B from './backend.js';
-import { D, U, R, C, cats, watchCore, watchRole, restoreHost, coreReady, onRedraw, syncSubs, myPlayer, debtOf, payReady, isLate, feeOf, dueDay } from './state.js';
+import { D, U, R, C, cats, watchCore, watchRole, restoreHost, coreReady, onRedraw, syncSubs, myPlayer, debtOf, payReady, isLate, feeOf, dueDay, staff, staffCats } from './state.js';
 import { VERSION } from './version.js';
 import { OB, telPrompt } from './onboard.js';
-import { payBar, gateHead, vBoot, vOnboard, vInicio, vCats, vCat, vPartidos, vEntreno, vLista, vPagos, vPersonas, headerRole, headerMe, navHtml } from './views.js';
+import { showPagos, payBar, gateHead, vBoot, vOnboard, vInicio, vCats, vCat, vPartidos, vEntreno, vLista, vPagos, vPersonas, headerRole, headerMe, navHtml } from './views.js';
 import { bindActions, hydrate, sheetRefresh } from './actions.js';
 import { toast, LS, esc, today, monthOnly, money, firstName } from './util.js';
 window.__esBooted = true;
@@ -33,12 +33,16 @@ function view() {
   if (!R.meReady && !R.profile) return vBoot();
   if (!coreReady() && !R.profile) return vBoot();
   if (!R.profile) return vOnboard();
-  if (U.tab === 'personas' && !R.host) U.tab = 'inicio';
+  if ((U.tab === 'personas' && !R.host) || (U.tab === 'pagos' && !showPagos())) U.tab = 'inicio';
   switch (U.tab) {
     case 'cats': { const c = C(U.cat); return c ? vCat(c) : vCats(); }
     case 'partidos': return vPartidos();
     case 'entreno': return vEntreno();
-    case 'lista': if (!U.lcat || !D.cats[U.lcat]) { const c = cats()[0]; U.lcat = c ? c.id : ''; syncSubs(); } return vLista();
+    case 'lista': {
+      const ok = staff() ? staffCats().some(c => c.id === U.lcat) || (R.host && U.lcat === '_fm') : !!D.cats[U.lcat];
+      if (!ok) { const c = (staff() ? staffCats() : cats())[0]; U.lcat = c ? c.id : ''; syncSubs(); }
+      return vLista();
+    }
     case 'pagos': return vPagos();
     case 'personas': return vPersonas();
     default: return vInicio();

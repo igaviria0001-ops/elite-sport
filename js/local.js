@@ -110,6 +110,8 @@ function updatePaths(base, data) {
 // ── Copia de las reglas de seguridad (firestore.rules) ─────────────────────
 const OPEN = ['cats', 'players', 'matches', 'rivals', 'train', 'kits', 'att', 'club'];
 const isHost = u => !!(u && DB['hostkeys/' + LOCAL_CODE + '/members/' + u]);
+const coachFor = (u, cat) => !OLD_RULES && !!(u && DB['coaches/' + u] && cat && (DB['coaches/' + u].cats || []).includes(cat));
+const isCoach = u => !OLD_RULES && !!(u && DB['coaches/' + u]);
 const keysOnly = (d, ks) => Object.keys(d || {}).every(k => ks.includes(k));
 function canWrite(path, op, next, prev) {
   const u = user && user.uid, s = path.split('/');
@@ -121,7 +123,7 @@ function canWrite(path, op, next, prev) {
   if (s[0] === 'users' && s.length === 2) {
     if (op === 'delete') return isHost(u);
     const okData = next && typeof next.name === 'string' && next.name.length >= 3 && next.name.length <= 50 &&
-      keysOnly(next, OLD_RULES ? ['name', 'photo', 'cat', 't', 'last', 'np'] : ['name', 'photo', 'cat', 't', 'last', 'np', 'kit']) && (next.photo == null || (typeof next.photo === 'string' && next.photo.length <= 40)) && (next.kit == null || ['red', 'black'].includes(next.kit));
+      keysOnly(next, OLD_RULES ? ['name', 'photo', 'cat', 't', 'last', 'np'] : ['name', 'photo', 'cat', 't', 'last', 'np', 'kit', 'fm']) && (next.fm == null || typeof next.fm === 'boolean') && (next.photo == null || (typeof next.photo === 'string' && next.photo.length <= 40)) && (next.kit == null || ['red', 'black'].includes(next.kit));
     if (isHost(u)) return okData;
     const npChanged = !same((prev || {}).np, (next || {}).np);
     return s[1] === u && okData && !npChanged;
@@ -136,7 +138,16 @@ function canWrite(path, op, next, prev) {
     if (prev) return false;
     return keysOnly(next, ['d', 'by', 't']) && next.by === u && typeof next.d === 'string' && next.d.length < 900000;
   }
-  if (s.length === 2 && (OPEN.includes(s[0]) || s[0] === 'pay' || s[0] === 'log')) return isHost(u);
+  if (s.length === 2 && ['train', 'matches', 'att'].includes(s[0])) {
+    if (isHost(u)) return true;
+    if (op === 'create') return coachFor(u, (next || {}).cat);
+    if (op === 'update') return coachFor(u, (prev || {}).cat) && coachFor(u, (next || {}).cat);
+    return coachFor(u, (prev || {}).cat);
+  }
+  if (s.length === 2 && s[0] === 'rivals') return isHost(u) || isCoach(u);
+  if (s.length === 2 && s[0] === 'log') return isHost(u) || (op === 'create' && isCoach(u) && (next || {}).u === u);
+  if (s.length === 2 && s[0] === 'coaches') return !OLD_RULES && isHost(u);
+  if (s.length === 2 && (OPEN.includes(s[0]) || s[0] === 'pay')) return isHost(u);
   return false;
 }
 function canRead(path, list) {
@@ -144,6 +155,7 @@ function canRead(path, list) {
   if (!u) return false;
   if (s[0] === 'hostkeys') return list ? isHost(u) : (s[3] === u || isHost(u));
   if (s[0] === 'users') return true;
+  if (s[0] === 'coaches') return !OLD_RULES;
   if (s[0] === 'tels') return !OLD_RULES && (list ? isHost(u) : (s[1] === u || isHost(u)));
   if (s[0] === 'img') return !list;
   if (s[0] === 'log') return isHost(u);
@@ -247,7 +259,7 @@ function notify(paths) {
 }
 function flush() {
   const ps = queued; queued = null;
-  const all = ps.has('*') || [...ps].some(p => p.startsWith('hostkeys/') || p.startsWith('players/'));
+  const all = ps.has('*') || [...ps].some(p => p.startsWith('hostkeys/') || p.startsWith('players/') || p.startsWith('coaches/'));
   for (const s of [...subs]) {
     if (all) { fire(s); continue; }
     for (const p of ps) {

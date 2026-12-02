@@ -199,6 +199,12 @@ button.ym{cursor:pointer;color:var(--ink)}
 .linkbox{margin-top:12px;padding:10px;border:1px dashed var(--line);border-radius:10px}
 .linkbox select{margin-top:8px}
 
+/* Formadores */
+.ckl{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ck{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);cursor:pointer;font-weight:600}
+.ck input{width:20px;height:20px;accent-color:var(--gold);flex:none}
+.ck:has(input:checked){border-color:var(--gold);background:#221d0b}
+
 /* Recordatorio de pago */
 .telc{border:1px solid #2f6b47;background:#0f2419}
 .telc input{flex:1}
@@ -286,3 +292,4 @@ button.ym{cursor:pointer;color:var(--ink)}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 @media (min-width:700px){main{padding-top:22px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.fmlink{opacity:.9;font-size:14px;color:var(--gold)}
